@@ -6,6 +6,9 @@ __pycache__/
 .Python
 *.egg-info/
 
+# Python venv lokal
+.venv/
+
 # Node / React
 node_modules/
 frontend/build/

@@ -380,7 +380,7 @@ export default function DashboardPage() {
                       <button
                         onClick={() => {
                           setSearchOpen(false);
-                          navigate(`/token/${m.symbol}`);
+                          navigate(`/review/${m.symbol}?from=screener`);
                         }}
                         className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-pine-50 transition-colors"
                       >
@@ -500,7 +500,7 @@ export default function DashboardPage() {
                   const quoteVol = lt?.quoteVolume ?? m.quoteVolume;
                   const org = f.gOrganic ?? 0;
                   return (
-                    <tr key={r.symbol} className="row-link" onClick={() => navigate(`/token/${r.symbol}`)}>
+                    <tr key={r.symbol} className="row-link" onClick={() => navigate(`/review/${r.symbol}?from=screener`)}>
                       <td className="font-mono text-[11px] text-faint">{String(i + 1).padStart(2, "0")}</td>
                       <td>
                         <div className="flex items-center gap-2.5">

@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Activity, AlertTriangle, BarChart3, CheckCircle2, Clock3, RefreshCw, Radar, Search, Waves } from "lucide-react";
 import { fetchPumpRadarV2Scan } from "../lib/api";
+import ScannerSwitcher, { baseAsset, cleanSymbol } from "../components/ScannerSwitcher";
+import { FpLivePanel, FpPanel, FpV2Panel, NeuronPanel, PumpPanel, ScreenerPanel } from "../components/ReviewPanels";
 
 const CACHE_KEY = "cyt-pump-radar-v2-daily-scan";
 const BATCH_SIZE = 30;
@@ -49,7 +51,20 @@ function SummaryCard({ label, value, note, icon: Icon }) {
   );
 }
 
+const QUICK_PANELS = [
+  { id: "screener", label: "Screener", Panel: ScreenerPanel },
+  { id: "fp", label: "Fokker–Planck", Panel: FpPanel },
+  { id: "fpv2", label: "FP v2", Panel: FpV2Panel },
+  { id: "fplive", label: "FP Live", Panel: FpLivePanel },
+  { id: "neuron", label: "Neuron", Panel: NeuronPanel },
+];
+
 export default function PumpRadarPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const quickSymbol = cleanSymbol(searchParams.get("symbol"));
+  // Tanpa parameter -> universe scan. Dengan ?symbol= -> panel koin itu,
+  // supaya lompat dari Review Koin tidak jatuh ke daftar panjang lagi.
+  const [quickTab, setQuickTab] = useState("pump");
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [scanned, setScanned] = useState(0);
@@ -98,6 +113,8 @@ export default function PumpRadarPage() {
   };
 
   useEffect(() => {
+    // Mode satu koin (dari Review): jangan boros memindai seluruh pasar.
+    if (quickSymbol) return;
     if (started.current) return;
     started.current = true;
     let cached = null;
@@ -112,7 +129,7 @@ export default function PumpRadarPage() {
     } else {
       scanAll();
     }
-  }, []);
+  }, [quickSymbol]);
 
   const validRows = useMemo(() => rows.filter((row) => row.ok && row.metrics), [rows]);
   const filteredRows = useMemo(() => {
@@ -176,6 +193,67 @@ export default function PumpRadarPage() {
         </div>
       )}
 
+      {quickSymbol ? (
+        <section className="mt-6 space-y-4">
+          <div className="rounded-2xl border border-line bg-white px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="micro-label">Koin terpilih dari Review</p>
+                <p className="mt-1 font-display text-xl font-semibold text-ink">
+                  {baseAsset(quickSymbol)}
+                  <span className="text-faint text-base">/USDT</span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link to={`/review/${quickSymbol}?from=pump`} className="btn-primary !px-3.5 !py-1.5 text-[11.5px]">
+                  Buka Review Koin
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = new URLSearchParams(searchParams);
+                    next.delete("symbol");
+                    setSearchParams(next, { replace: true });
+                  }}
+                  className="btn-ghost !px-3.5 !py-1.5 text-[11.5px]"
+                >
+                  Lihat seluruh pasar
+                </button>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {[{ id: "pump", label: "Pump Radar" }, ...QUICK_PANELS].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setQuickTab(item.id)}
+                  className={`focus-ring rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
+                    quickTab === item.id
+                      ? "border-pine-800 bg-pine-800 text-paper"
+                      : "border-line bg-paper text-muted hover:border-pine-300 hover:text-ink"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {quickTab === "pump" ? (
+            <PumpPanel symbol={quickSymbol} />
+          ) : (
+            (() => {
+              const found = QUICK_PANELS.find((p) => p.id === quickTab);
+              if (!found) return null;
+              const Panel = found.Panel;
+              return <Panel symbol={quickSymbol} />;
+            })()
+          )}
+
+          <ScannerSwitcher symbol={quickSymbol} active={quickTab} onSelectTab={setQuickTab} mode="both" />
+        </section>
+      ) : null}
+
       <section className="mt-6 grid grid-cols-2 lg:grid-cols-5 gap-3">
         <SummaryCard label="Extreme" value={counts.extreme} note="≥ 5× baseline" icon={Activity} />
         <SummaryCard label="Strong" value={counts.strong} note="3× sampai < 5×" icon={Waves} />
@@ -224,7 +302,7 @@ export default function PumpRadarPage() {
                 return (
                   <tr key={row.symbol} className="border-b border-line last:border-0 hover:bg-pine-50/50">
                     <td className="px-4 py-3">
-                      <Link to={`/token/${row.symbol}`} className="font-semibold text-ink hover:text-pine-700 focus-ring rounded">
+                      <Link to={`/review/${row.symbol}?from=pump`} className="font-semibold text-ink hover:text-pine-700 focus-ring rounded">
                         {row.symbol}
                       </Link>
                       <p className="mt-0.5 text-[10px] text-muted">{m.evaluatedDate ? new Date(Number(m.evaluatedDate)).toISOString().slice(0, 10) : "—"}</p>

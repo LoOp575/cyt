@@ -376,11 +376,17 @@ export default function TokenPage() {
             {isDemo ? "Seed candles (bukan data bursa)" : `Live candles · ${d.sources?.klines}`} · last 90 daily bars
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <TrendingUp size={16} className="text-gold-500" strokeWidth={1.75} />
-          <p className="text-[11px] text-muted max-w-[220px] leading-4">Accumulation thesis: demand building ahead of price recognition.</p>
+        <div className="flex flex-col items-start gap-3 lg:items-end">
+          <Link to={`/review/${d.symbol}?from=screener`} className="btn-primary !px-4 !py-2 text-[12px]">
+            Review semua scanner
+          </Link>
+          <div className="flex items-center gap-2">
+            <TrendingUp size={16} className="text-gold-500" strokeWidth={1.75} />
+            <p className="text-[11px] text-muted max-w-[220px] leading-4">Accumulation thesis: demand building ahead of price recognition.</p>
+          </div>
         </div>
       </div>
+
 
       {/* ---------- verdict banner ---------- */}
       <div className="mt-6 rounded-2xl bg-pine-800 text-paper px-6 py-6 md:px-8 md:py-7 shadow-card">

@@ -37,6 +37,7 @@ import {
   runFpV2Backtest,
   simulateFpV2,
 } from "../lib/api";
+import ScannerSwitcher from "../components/ScannerSwitcher";
 import { fmtPct, fmtPrice } from "../lib/format";
 import { subscribeOrderbookStreamV2 } from "../lib/liveOrderbookV2";
 import { useLiveTickers } from "../lib/useLiveTickers";
@@ -865,6 +866,12 @@ export default function FokkerPlanckV2Page() {
               Buka v1 Asli (Utuh)
               <ArrowUpRight size={13} />
             </Link>
+            <Link
+              to={`/review/${selectedSymbol}?from=fpv2`}
+              className="btn-ghost !py-1.5 !px-3 text-[11.5px]"
+            >
+              Review Koin
+            </Link>
           </div>
         </div>
 
@@ -901,6 +908,18 @@ export default function FokkerPlanckV2Page() {
             );
           })}
         </div>
+
+        {routeSymbol ? (
+          <div className="mt-3 rounded-xl border border-line bg-card px-3 py-2.5">
+            <ScannerSwitcher
+              symbol={selectedSymbol}
+              active="fpv2"
+              mode="page"
+              currentPath="/fokker-planck-v2"
+              className="!border-0 !bg-transparent !px-0 !py-0 !shadow-none"
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* Shared Horizon & Band bar for Tabs 1 & 2 */}

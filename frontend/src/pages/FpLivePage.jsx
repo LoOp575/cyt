@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { fetchFpLive, postFpLiveWs } from "../lib/api";
+import ScannerSwitcher from "../components/ScannerSwitcher";
 import { connectIntradayWsAccumulator } from "../lib/liveOrderbookV2";
 
 const QUICK_SYMBOLS = [
@@ -624,6 +625,9 @@ export default function FpLivePage() {
               v1 Asli
               <ArrowUpRight size={13} />
             </Link>
+            <Link to={`/review/${symbol}?from=fplive`} className="btn-ghost !py-1.5 !px-3 text-[11.5px]">
+              Review Koin
+            </Link>
           </div>
         </div>
 
@@ -636,6 +640,16 @@ export default function FpLivePage() {
           harga wajar <code className="font-mono text-[12px]">VWAP e^(−λd)</code> + Micro-Price, dan{" "}
           <strong>100 level tembok order book</strong> ke persamaan Fokker–Planck.
         </p>
+
+        <div className="mt-3 rounded-xl border border-line bg-card px-3 py-2.5">
+          <ScannerSwitcher
+            symbol={symbol}
+            active="fplive"
+            mode="page"
+            currentPath="/fp-live"
+            className="!border-0 !bg-transparent !px-0 !py-0 !shadow-none"
+          />
+        </div>
       </div>
 
       {/* Control Bar */}

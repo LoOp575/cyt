@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Area,
   AreaChart,
@@ -43,6 +43,7 @@ import {
   runFpBacktest,
   simulateFp,
 } from "../lib/api";
+import ScannerSwitcher from "../components/ScannerSwitcher";
 import { fmtPct, fmtPrice, fmtUsdCompact } from "../lib/format";
 import { subscribeOrderbookStream } from "../lib/liveOrderbook";
 import { useLiveTickers } from "../lib/useLiveTickers";
@@ -981,6 +982,24 @@ export default function FokkerPlanckPage() {
             );
           })}
         </div>
+
+        {routeSymbol ? (
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-line bg-card px-3 py-2.5">
+            <ScannerSwitcher
+              symbol={selectedSymbol}
+              active="fp"
+              mode="page"
+              currentPath="/fokker-planck"
+              className="!border-0 !bg-transparent !px-0 !py-0 !shadow-none"
+            />
+            <Link
+              to={`/review/${selectedSymbol}?from=fp`}
+              className="btn-primary shrink-0 !px-3.5 !py-1.5 text-[11.5px]"
+            >
+              Kembali ke Review Koin
+            </Link>
+          </div>
+        ) : null}
       </div>
 
       {/* ================================================================== */}
