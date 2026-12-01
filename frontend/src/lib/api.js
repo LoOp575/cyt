@@ -1,6 +1,46 @@
 const API_BASE = process.env.REACT_APP_API_BASE || "";
 
+/**
+ * Mode pratinjau (dev only): halaman bisa dimuat tanpa backend hidup.
+ * Aktif hanya bila REACT_APP_FIXTURES di-set DAN build bukan production.
+ * Tidak pernah aktif di deploy Vercel.
+ */
+const FIXTURES_ON =
+  process.env.REACT_APP_FIXTURES === "1" && process.env.NODE_ENV !== "production";
+
+/**
+ * Peta eksplisit (bukan dynamic import berpola) supaya bundler webpack bisa
+ * memverifikasi tiap berkas saat build dan tidak ada modul "context" ajaib.
+ */
+const FIXTURES = {
+  "screen-v2_BTCUSDT": () => import("../fixtures/screen-v2_BTCUSDT.json"),
+  "pump-radar_v2_BTCUSDT": () => import("../fixtures/pump-radar_v2_BTCUSDT.json"),
+  "fokker-planck_asset_BTCUSDT": () => import("../fixtures/fokker-planck_asset_BTCUSDT.json"),
+  "fokker-planck-v2_compare_asset_BTCUSDT": () =>
+    import("../fixtures/fokker-planck-v2_compare_asset_BTCUSDT.json"),
+  "fp-live_BTCUSDT": () => import("../fixtures/fp-live_BTCUSDT.json"),
+  "v2_predict_BTCUSDT": () => import("../fixtures/v2_predict_BTCUSDT.json"),
+  screen: () => import("../fixtures/screen_limit_18.json"),
+  "token-intel_BTCUSDT": () => import("../fixtures/token-intel_BTCUSDT.json"),
+};
+
+async function fixtureFor(path) {
+  const raw = String(path).split("?")[0].replace(/^\/api\//, "").replace(/\//g, "_");
+  const loader = FIXTURES[raw] || FIXTURES[raw.replace(/(USDT)$/, "USDT")];
+  if (!loader) return null;
+  try {
+    const mod = await loader();
+    return mod.default || mod;
+  } catch {
+    return null;
+  }
+}
+
 async function postJSON(path, body) {
+  if (FIXTURES_ON) {
+    const fx = await fixtureFor(path);
+    if (fx) return fx;
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json" },
@@ -24,6 +64,10 @@ async function postJSON(path, body) {
 }
 
 async function fetchJSON(path) {
+  if (FIXTURES_ON) {
+    const fx = await fixtureFor(path);
+    if (fx) return fx;
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { accept: "application/json" },
   });
@@ -51,6 +95,15 @@ export function fetchScreen(limit = 18, minQuote) {
 
 export function fetchSymbol(symbol) {
   return fetchJSON(`/api/screen/${encodeURIComponent(symbol)}`);
+}
+
+/* ---------- Screener v2 + Meridian v2 engine (dipakai Review Koin) ---------- */
+export function fetchScreenV2(symbol) {
+  return fetchJSON(`/api/screen-v2/${encodeURIComponent(symbol)}`);
+}
+
+export function fetchV2Predict(symbol) {
+  return fetchJSON(`/api/v2/predict/${encodeURIComponent(symbol)}`);
 }
 
 /** Konteks CryptoRank untuk satu koin: profil + unlock + investor/funding + plan. */

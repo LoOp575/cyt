@@ -25,6 +25,7 @@ function Wordmark() {
 
 const NAV = [
   { to: "/", label: "Screener" },
+  { to: "/review", label: "Review Koin", highlight: true },
   { to: "/pump-radar", label: "Pump Radar V2" },
   { to: "/fokker-planck", label: "Fokker–Planck" },
   { to: "/fokker-planck-v2", label: "FP v2 · Banding" },
@@ -49,13 +50,16 @@ export default function Layout() {
                 item.to === "/"
                   ? location.pathname === "/"
                   : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+              const tone = active
+                ? "bg-pine-800 text-paper"
+                : item.highlight
+                ? "text-gold-700 bg-gold-100 hover:bg-gold-100/70 border border-gold-300"
+                : "text-muted hover:text-ink hover:bg-pine-50";
               return (
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`focus-ring rounded-full px-3.5 sm:px-4 py-2 text-[13px] font-medium transition-colors ${
-                    active ? "bg-pine-800 text-paper" : "text-muted hover:text-ink hover:bg-pine-50"
-                  }`}
+                  className={`focus-ring shrink-0 rounded-full px-3.5 sm:px-4 py-2 text-[13px] font-medium transition-colors ${tone}`}
                 >
                   {item.label}
                 </Link>

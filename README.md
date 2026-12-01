@@ -28,6 +28,35 @@ uvicorn backend.server:app --port 8000
 #   curl -X POST localhost:8000/api/neuron/predict -H 'Content-Type: application/json' -d '{"symbol":"BTCUSDT"}'
 ```
 
+## Review Koin — satu pintu untuk semua scanner
+
+Masalah lama: dari Screener klik koin -> `/token/:symbol`, lalu untuk melihat FP /
+FP v2 / FP Live / Pump Radar / Neuron harus keluar ke menu utama dan mengetik
+ulang simbol.
+
+Sekarang ada hub **Review Koin** di `/review/:symbol`:
+
+- Header sticky: verdict + harga live + `Prev/Next` koin (panah kiri/kanan) +
+  ganti koin cepat + daftar pantau (localStorage) + tombol layar penuh.
+- Menu alternatif antar-scanner (komponen `ScannerSwitcher`): `Screener | Pump |
+  FP | FP v2 | FP Live | Neuron`. Klik tab = panel berganti **di dalam Review**,
+  simbol tetap sama, tanpa keluar menu. Tiap panel punya tombol **Buka penuh**.
+- Panel ringkas per scanner (komponen `ReviewPanels.jsx`) memakai endpoint
+  per-simbol yang sudah ada — **tidak ada endpoint backend baru**:
+  `/api/screen-v2/{sym}`, `/api/pump-radar/v2/{sym}`,
+  `/api/fokker-planck/asset/{sym}`, `/api/fokker-planck-v2/compare/asset/{sym}`,
+  `/api/fp-live/{sym}`, `/api/v2/predict/{sym}`.
+- Lab berat (spoofing order book, simulasi PDE, walk-forward, akumulator WS,
+  weight lab) **tidak** di-embed; tetap di halaman penuh scanner, dan tiap
+  halaman penuh sekarang punya bar `ScannerSwitcher` + tombol balik ke Review.
+- `?tab=fplive` (dst.) bisa di-share. Route lama tetap hidup: `/token/:symbol`
+  masih render TokenPage (deep-dive screener v1 + CryptoRank).
+
+Catatan implementasi: `frontend/src/lib/api.js` punya mode pratinjau
+`REACT_APP_FIXTURES=1` (hanya aktif di dev, tidak pernah di build production)
+yang membaca `frontend/src/fixtures/*.json` — dipakai untuk mengembangkan UI
+tanpa backend hidup.
+
 ## Deploy Vercel
 
 1. Import repo ini di Vercel (region `sin1` sudah diset di `vercel.json`
