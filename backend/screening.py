@@ -26,6 +26,11 @@ from math import exp, log
 from statistics import mean, pstdev
 from typing import Any, Optional
 
+try:
+    from backend import volume_robust
+except ImportError:  # dijalankan langsung: python3 backend/<modul>.py
+    import volume_robust  # type: ignore[no-redef]
+
 # ---------------------------------------------------------------------------
 # Tunable constants (documented in docs/SCREENING_MODEL.md)
 # ---------------------------------------------------------------------------
@@ -413,6 +418,11 @@ def compute_features(candles: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "reasons": reasons,
         "exitTriggers": exit_reasons,
+        # Informasional saja — TIDAK dipakai skor/filter/verdict (lihat backend/volume_robust.py).
+        "diagnostics": volume_robust.spike_diagnostics(
+            [c["volume"] for c in candles[n - WINDOW:n]],
+            [c["volume"] for c in candles[n - 2 * WINDOW:n - WINDOW]],
+        ),
     }
 
 
