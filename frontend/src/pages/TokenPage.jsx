@@ -230,6 +230,9 @@ function TokenIntelCard({ symbol }) {
   );
 }
 
+// baseVolume = jumlah token (bukan USD) — jangan diberi awalan "$".
+const fmtUnits = (v) => Number(v).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 });
+
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
@@ -238,9 +241,79 @@ function ChartTooltip({ active, payload, label }) {
       {payload.map((p) => (
         <p key={p.dataKey} className="font-mono tabular-nums text-ink flex items-center justify-between gap-4">
           <span className="text-muted">{p.name}</span>
-          <span>{p.dataKey === "close" ? `$${fmtPrice(p.value)}` : p.dataKey === "takerBuyRatio" ? p.value.toFixed(3) : fmtUsdCompact(p.value)}</span>
+          <span>{p.dataKey === "close" ? `$${fmtPrice(p.value)}` : p.dataKey === "takerBuyRatio" ? p.value.toFixed(3) : p.dataKey === "baseVolume" ? fmtUnits(p.value) : fmtUsdCompact(p.value)}</span>
         </p>
       ))}
+    </div>
+  );
+}
+
+/* ---------- Onset layer: kapan aktivitas volume tidak biasa MULAI (penanda tampilan, tidak memengaruhi skor) ---------- */
+const ONSET_META = {
+  QUIET: { label: "Tenang", chip: "border-line bg-paper text-muted", line: "#9AA096" },
+  EARLY: { label: "Early", chip: "border-gold-300 bg-gold-100 text-gold-700", line: "#B18A44" },
+  CONFIRMED: { label: "Confirmed", chip: "border-pine-200 bg-pine-50 text-up", line: "#1F6F4A" },
+  DISTRIBUSI: { label: "Distribusi", chip: "border-[#E3B7AC] bg-[#F6E4E0] text-[#8A3324]", line: "#B3402F" },
+  FADING: { label: "Memudar", chip: "border-line bg-paper text-muted", line: "#9AA096" },
+};
+
+function onsetMarkerLines(onset, series) {
+  if (!onset?.ok) return [];
+  const labels = new Set(series.map((p) => p.label));
+  return (onset.markers || [])
+    .map((m) => ({ label: fmtDate(m.t), state: m.state, key: `${m.t}-${m.state}` }))
+    .filter((m) => labels.has(m.label));
+}
+
+function OnsetStrip({ onset }) {
+  if (!onset) return null;
+  if (!onset.ok) {
+    return (
+      <p className="mt-3 text-[11px] text-muted leading-4">
+        Onset: {onset.state === "INSUFFICIENT_DATA" ? onset.reason : "belum tersedia."}
+      </p>
+    );
+  }
+  const meta = ONSET_META[onset.state] || ONSET_META.QUIET;
+  const mt = onset.metrics || {};
+  const active = onset.state !== "QUIET";
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-paper px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="micro-label !text-[9px]">Onset</span>
+        <span className={`chip ${meta.chip}`}>{meta.label}</span>
+        {active && onset.since && <span className="text-[11px] text-muted">aktif sejak {fmtDate(onset.since)}</span>}
+        {onset.pattern && (
+          <span className="text-[11px] text-muted">{onset.pattern === "SUSTAINED" ? "bertahan ≥2 hari" : "lonjakan 1 hari"}</span>
+        )}
+        {onset.state === "QUIET" && onset.lastTriggerAt && (
+          <span className="text-[11px] text-muted">lonjakan terakhir {fmtDate(onset.lastTriggerAt)}</span>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] tabular-nums text-ink">
+        <span><span className="text-muted">RVOL20 </span>{mt.rvol20 != null ? `${mt.rvol20.toFixed(1)}×` : "—"}</span>
+        <span><span className="text-muted">Taker buy 3d </span>{mt.buyShare3 != null ? mt.buyShare3.toFixed(2) : "—"}</span>
+        <span><span className="text-muted">Harga 3d </span>{fmtPct(mt.ret3, { signed: true })}</span>
+        <span><span className="text-muted">vs VWAP-20 </span>{fmtPct(mt.closeVsVwap20, { signed: true })}</span>
+      </div>
+      <p className="text-[9px] text-faint mt-2 leading-4">
+        Garis vertikal = tanggal lonjakan volume pertama. Penanda aktivitas tidak biasa pada candle harian tertutup — bukan bukti akumulasi dan bukan sinyal beli; ambang heuristik, belum tervalidasi. Tidak memengaruhi skor atau verdict.
+      </p>
+    </div>
+  );
+}
+
+function SpikeDrivenNote({ diag, gOrganic }) {
+  if (!diag?.spikeDriven) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 flex items-start gap-3">
+      <CircleAlert size={16} strokeWidth={1.75} className="text-gold-700 mt-0.5 shrink-0" />
+      <p className="text-[12px] leading-5 text-gold-700">
+        <strong>Pertumbuhan organik ditopang hari ekstrem.</strong>{" "}
+        Organic Δ30d {fmtPct(gOrganic, { signed: true })}, tetapi hari terbesar = {fmtPct(diag.topDayShare30, { digits: 0 })} dari volume 30 hari.
+        Setelah tiap hari dipotong di {diag.capMultiple}× median, pertumbuhannya {fmtPct(diag.gOrganicRobust, { signed: true })}.
+        Informasional — tidak mengubah verdict.
+      </p>
     </div>
   );
 }
@@ -341,6 +414,7 @@ export default function TokenPage() {
   const headlinePrice = liveTick?.price ?? d.price;
   const isDemo = d.sources ? !d.sources.live : true;
   const series = (d.series || []).map((p) => ({ ...p, label: fmtDate(p.t) }));
+  const onsetLines = onsetMarkerLines(d.onset, series);
   const triggeredFilters = Object.entries(filters).filter(([, v]) => v === true).map(([k]) => k);
 
   return (
@@ -406,6 +480,8 @@ export default function TokenPage() {
         </ul>
       </div>
 
+      <SpikeDrivenNote diag={d.diagnostics} gOrganic={f.gOrganic} />
+
       {/* ---------- trigger chips ---------- */}
       {triggeredFilters.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -423,6 +499,7 @@ export default function TokenPage() {
             <h3 className="font-display text-base font-semibold">Price vs demand accumulation</h3>
             <span className="micro-label !text-[9px]">90d · daily</span>
           </div>
+          <OnsetStrip onset={d.onset} />
           <div className="h-56 mt-4">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={series} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
@@ -431,6 +508,9 @@ export default function TokenPage() {
                 <YAxis domain={["dataMin", "dataMax"]} tick={{ fontSize: 10, fill: "#9AA096" }} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => (v >= 1000 ? v.toLocaleString("en-US", { notation: "compact" }) : v)} />
                 <Tooltip content={<ChartTooltip />} />
                 <ReferenceLine y={f.vwap20} stroke="#B18A44" strokeDasharray="6 5" strokeWidth={1.25} />
+                {onsetLines.map((m) => (
+                  <ReferenceLine key={m.key} x={m.label} stroke={(ONSET_META[m.state] || ONSET_META.QUIET).line} strokeWidth={1.25} strokeOpacity={0.85} />
+                ))}
                 <Area type="monotone" dataKey="close" name="Close" stroke="#144338" strokeWidth={2} fill="#144338" fillOpacity={0.09} />
               </AreaChart>
             </ResponsiveContainer>
@@ -444,6 +524,9 @@ export default function TokenPage() {
                 <YAxis yAxisId="vol" orientation="left" tick={{ fontSize: 10, fill: "#9AA096" }} tickLine={false} axisLine={false} width={46} tickFormatter={(v) => v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })} />
                 <YAxis yAxisId="ratio" orientation="right" domain={[0.3, 0.75]} tick={{ fontSize: 10, fill: "#9AA096" }} tickLine={false} axisLine={false} width={30} tickFormatter={(v) => v.toFixed(2)} />
                 <Tooltip content={<ChartTooltip />} />
+                {onsetLines.map((m) => (
+                  <ReferenceLine key={m.key} yAxisId="vol" x={m.label} stroke={(ONSET_META[m.state] || ONSET_META.QUIET).line} strokeWidth={1.25} strokeOpacity={0.85} />
+                ))}
                 <Bar yAxisId="vol" dataKey="baseVolume" name="Base volume" fill="#D2B985" radius={[2, 2, 0, 0]} maxBarSize={14} />
                 <Line yAxisId="ratio" type="monotone" dataKey="takerBuyRatio" name="Taker buy" stroke="#1F4A38" strokeWidth={1.75} dot={false} />
               </ComposedChart>
