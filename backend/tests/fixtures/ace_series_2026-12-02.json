@@ -1,0 +1,726 @@
+{
+ "symbol": "ACEUSDT",
+ "note": "90 candle harian asli dari /api/screen/ACEUSDT (series), diambil 2026-12-02 ~04:41 UTC. Candle terakhir (2026-12-02) belum tutup. Tanpa high/low/trades. takerBuyBase = takerBuyRatio x volume.",
+ "candles": [
+  {
+   "date": 1788480000000,
+   "close": 0.1738,
+   "volume": 14988062.7,
+   "quoteVolume": 2719792.67973,
+   "takerBuyBase": 7168790.39,
+   "takerBuyRatio": 0.4783
+  },
+  {
+   "date": 1788566400000,
+   "close": 0.1752,
+   "volume": 10434487.1,
+   "quoteVolume": 1843027.29253,
+   "takerBuyBase": 4938642.74,
+   "takerBuyRatio": 0.4733
+  },
+  {
+   "date": 1788652800000,
+   "close": 0.1695,
+   "volume": 10538526.7,
+   "quoteVolume": 1803086.65009,
+   "takerBuyBase": 4753929.39,
+   "takerBuyRatio": 0.4511
+  },
+  {
+   "date": 1788739200000,
+   "close": 0.1917,
+   "volume": 56444197.3,
+   "quoteVolume": 10452674.9359,
+   "takerBuyBase": 28910717.86,
+   "takerBuyRatio": 0.5122
+  },
+  {
+   "date": 1788825600000,
+   "close": 0.1708,
+   "volume": 32809137.4,
+   "quoteVolume": 5817292.59483,
+   "takerBuyBase": 15216877.93,
+   "takerBuyRatio": 0.4638
+  },
+  {
+   "date": 1788912000000,
+   "close": 0.162,
+   "volume": 25705436.3,
+   "quoteVolume": 4376476.98584,
+   "takerBuyBase": 12893846.85,
+   "takerBuyRatio": 0.5016
+  },
+  {
+   "date": 1788998400000,
+   "close": 0.1562,
+   "volume": 11962989.8,
+   "quoteVolume": 1927266.36362,
+   "takerBuyBase": 6140602.66,
+   "takerBuyRatio": 0.5133
+  },
+  {
+   "date": 1789084800000,
+   "close": 0.1616,
+   "volume": 11769430.7,
+   "quoteVolume": 1838203.61122,
+   "takerBuyBase": 5884715.35,
+   "takerBuyRatio": 0.5
+  },
+  {
+   "date": 1789171200000,
+   "close": 0.1578,
+   "volume": 9777180.8,
+   "quoteVolume": 1585446.36941,
+   "takerBuyBase": 4789840.87,
+   "takerBuyRatio": 0.4899
+  },
+  {
+   "date": 1789257600000,
+   "close": 0.15,
+   "volume": 11010749.7,
+   "quoteVolume": 1685440.76064,
+   "takerBuyBase": 5010992.19,
+   "takerBuyRatio": 0.4551
+  },
+  {
+   "date": 1789344000000,
+   "close": 0.1506,
+   "volume": 9761930.2,
+   "quoteVolume": 1472762.48033,
+   "takerBuyBase": 4942465.26,
+   "takerBuyRatio": 0.5063
+  },
+  {
+   "date": 1789430400000,
+   "close": 0.1558,
+   "volume": 61861036.8,
+   "quoteVolume": 10003157.05478,
+   "takerBuyBase": 29464411.83,
+   "takerBuyRatio": 0.4763
+  },
+  {
+   "date": 1789516800000,
+   "close": 0.1529,
+   "volume": 17396376.3,
+   "quoteVolume": 2629251.02368,
+   "takerBuyBase": 8732980.9,
+   "takerBuyRatio": 0.502
+  },
+  {
+   "date": 1789603200000,
+   "close": 0.1529,
+   "volume": 10122060.2,
+   "quoteVolume": 1543688.9793,
+   "takerBuyBase": 4701696.96,
+   "takerBuyRatio": 0.4645
+  },
+  {
+   "date": 1789689600000,
+   "close": 0.158,
+   "volume": 12509769.1,
+   "quoteVolume": 1939852.6927,
+   "takerBuyBase": 6054728.24,
+   "takerBuyRatio": 0.484
+  },
+  {
+   "date": 1789776000000,
+   "close": 0.155,
+   "volume": 18421469.3,
+   "quoteVolume": 2857371.86631,
+   "takerBuyBase": 7632014.73,
+   "takerBuyRatio": 0.4143
+  },
+  {
+   "date": 1789862400000,
+   "close": 0.1592,
+   "volume": 43577028.2,
+   "quoteVolume": 7124019.49805,
+   "takerBuyBase": 21862595.05,
+   "takerBuyRatio": 0.5017
+  },
+  {
+   "date": 1789948800000,
+   "close": 0.1737,
+   "volume": 27092252.1,
+   "quoteVolume": 4649459.04022,
+   "takerBuyBase": 13472976.97,
+   "takerBuyRatio": 0.4973
+  },
+  {
+   "date": 1790035200000,
+   "close": 0.1739,
+   "volume": 14244051.3,
+   "quoteVolume": 2457383.63167,
+   "takerBuyBase": 6825749.38,
+   "takerBuyRatio": 0.4792
+  },
+  {
+   "date": 1790121600000,
+   "close": 0.1833,
+   "volume": 76005965.3,
+   "quoteVolume": 14581857.22672,
+   "takerBuyBase": 38215799.35,
+   "takerBuyRatio": 0.5028
+  },
+  {
+   "date": 1790208000000,
+   "close": 0.1876,
+   "volume": 77900226.2,
+   "quoteVolume": 14161496.45851,
+   "takerBuyBase": 53353864.92,
+   "takerBuyRatio": 0.6849
+  },
+  {
+   "date": 1790294400000,
+   "close": 0.1941,
+   "volume": 38585348.0,
+   "quoteVolume": 7463658.24021,
+   "takerBuyBase": 23336418.47,
+   "takerBuyRatio": 0.6048
+  },
+  {
+   "date": 1790380800000,
+   "close": 0.209,
+   "volume": 66114709.7,
+   "quoteVolume": 14209159.67602,
+   "takerBuyBase": 35675497.35,
+   "takerBuyRatio": 0.5396
+  },
+  {
+   "date": 1790467200000,
+   "close": 0.1954,
+   "volume": 33233865.3,
+   "quoteVolume": 6632805.04141,
+   "takerBuyBase": 22250072.82,
+   "takerBuyRatio": 0.6695
+  },
+  {
+   "date": 1790553600000,
+   "close": 0.185,
+   "volume": 56450036.7,
+   "quoteVolume": 10671541.3209,
+   "takerBuyBase": 46881755.48,
+   "takerBuyRatio": 0.8305
+  },
+  {
+   "date": 1790640000000,
+   "close": 0.1792,
+   "volume": 29677542.5,
+   "quoteVolume": 5391551.13668,
+   "takerBuyBase": 23356225.95,
+   "takerBuyRatio": 0.787
+  },
+  {
+   "date": 1790726400000,
+   "close": 0.1858,
+   "volume": 19666093.7,
+   "quoteVolume": 3583841.14348,
+   "takerBuyBase": 12407338.52,
+   "takerBuyRatio": 0.6309
+  },
+  {
+   "date": 1790812800000,
+   "close": 0.1851,
+   "volume": 39282222.4,
+   "quoteVolume": 7300179.86429,
+   "takerBuyBase": 22284804.77,
+   "takerBuyRatio": 0.5673
+  },
+  {
+   "date": 1790899200000,
+   "close": 0.1887,
+   "volume": 34717613.9,
+   "quoteVolume": 6438823.01185,
+   "takerBuyBase": 21226349.14,
+   "takerBuyRatio": 0.6114
+  },
+  {
+   "date": 1790985600000,
+   "close": 0.1831,
+   "volume": 11530090.4,
+   "quoteVolume": 2130418.90119,
+   "takerBuyBase": 5874581.06,
+   "takerBuyRatio": 0.5095
+  },
+  {
+   "date": 1791072000000,
+   "close": 0.1885,
+   "volume": 70325138.3,
+   "quoteVolume": 13149434.80869,
+   "takerBuyBase": 44558007.63,
+   "takerBuyRatio": 0.6336
+  },
+  {
+   "date": 1791158400000,
+   "close": 0.1927,
+   "volume": 109068236.4,
+   "quoteVolume": 20822041.21601,
+   "takerBuyBase": 30495478.9,
+   "takerBuyRatio": 0.2796
+  },
+  {
+   "date": 1791244800000,
+   "close": 0.1958,
+   "volume": 73473437.4,
+   "quoteVolume": 14323979.94824,
+   "takerBuyBase": 27795001.37,
+   "takerBuyRatio": 0.3783
+  },
+  {
+   "date": 1791331200000,
+   "close": 0.1773,
+   "volume": 86444230.3,
+   "quoteVolume": 15752158.991,
+   "takerBuyBase": 49463388.58,
+   "takerBuyRatio": 0.5722
+  },
+  {
+   "date": 1791417600000,
+   "close": 0.178,
+   "volume": 43594371.5,
+   "quoteVolume": 8168702.35378,
+   "takerBuyBase": 21138910.74,
+   "takerBuyRatio": 0.4849
+  },
+  {
+   "date": 1791504000000,
+   "close": 0.1895,
+   "volume": 13819665.8,
+   "quoteVolume": 2608742.72218,
+   "takerBuyBase": 6307295.47,
+   "takerBuyRatio": 0.4564
+  },
+  {
+   "date": 1791590400000,
+   "close": 0.1909,
+   "volume": 6459137.4,
+   "quoteVolume": 1220613.78136,
+   "takerBuyBase": 2962160.41,
+   "takerBuyRatio": 0.4586
+  },
+  {
+   "date": 1791676800000,
+   "close": 0.1891,
+   "volume": 4849977.5,
+   "quoteVolume": 915137.32927,
+   "takerBuyBase": 2112165.2,
+   "takerBuyRatio": 0.4355
+  },
+  {
+   "date": 1791763200000,
+   "close": 0.1792,
+   "volume": 10074934.7,
+   "quoteVolume": 1896507.64403,
+   "takerBuyBase": 5062654.69,
+   "takerBuyRatio": 0.5025
+  },
+  {
+   "date": 1791849600000,
+   "close": 0.1945,
+   "volume": 23233699.2,
+   "quoteVolume": 4463949.10971,
+   "takerBuyBase": 11918887.69,
+   "takerBuyRatio": 0.513
+  },
+  {
+   "date": 1791936000000,
+   "close": 0.1853,
+   "volume": 13105789.7,
+   "quoteVolume": 2505928.7684,
+   "takerBuyBase": 5939543.89,
+   "takerBuyRatio": 0.4532
+  },
+  {
+   "date": 1792022400000,
+   "close": 0.1769,
+   "volume": 27820331.8,
+   "quoteVolume": 4755518.17161,
+   "takerBuyBase": 14349727.14,
+   "takerBuyRatio": 0.5158
+  },
+  {
+   "date": 1792108800000,
+   "close": 0.1672,
+   "volume": 8545966.3,
+   "quoteVolume": 1456709.05864,
+   "takerBuyBase": 4250763.64,
+   "takerBuyRatio": 0.4974
+  },
+  {
+   "date": 1792195200000,
+   "close": 0.1598,
+   "volume": 6643592.2,
+   "quoteVolume": 1084221.19663,
+   "takerBuyBase": 3094585.25,
+   "takerBuyRatio": 0.4658
+  },
+  {
+   "date": 1792281600000,
+   "close": 0.1546,
+   "volume": 6576363.5,
+   "quoteVolume": 1016743.35521,
+   "takerBuyBase": 3037622.3,
+   "takerBuyRatio": 0.4619
+  },
+  {
+   "date": 1792368000000,
+   "close": 0.1503,
+   "volume": 7653063.3,
+   "quoteVolume": 1155172.76301,
+   "takerBuyBase": 3849490.84,
+   "takerBuyRatio": 0.503
+  },
+  {
+   "date": 1792454400000,
+   "close": 0.1492,
+   "volume": 10669607.8,
+   "quoteVolume": 1611830.04572,
+   "takerBuyBase": 5185429.39,
+   "takerBuyRatio": 0.486
+  },
+  {
+   "date": 1792540800000,
+   "close": 0.157,
+   "volume": 17133490.3,
+   "quoteVolume": 2660780.40636,
+   "takerBuyBase": 7598702.95,
+   "takerBuyRatio": 0.4435
+  },
+  {
+   "date": 1792627200000,
+   "close": 0.1439,
+   "volume": 11240175.4,
+   "quoteVolume": 1647083.85252,
+   "takerBuyBase": 6404651.94,
+   "takerBuyRatio": 0.5698
+  },
+  {
+   "date": 1792713600000,
+   "close": 0.1472,
+   "volume": 10719219.0,
+   "quoteVolume": 1585744.0836,
+   "takerBuyBase": 4551380.39,
+   "takerBuyRatio": 0.4246
+  },
+  {
+   "date": 1792800000000,
+   "close": 0.1443,
+   "volume": 5761545.0,
+   "quoteVolume": 819142.59187,
+   "takerBuyBase": 2901514.06,
+   "takerBuyRatio": 0.5036
+  },
+  {
+   "date": 1792886400000,
+   "close": 0.1388,
+   "volume": 4163939.7,
+   "quoteVolume": 586597.37531,
+   "takerBuyBase": 1984117.27,
+   "takerBuyRatio": 0.4765
+  },
+  {
+   "date": 1792972800000,
+   "close": 0.1441,
+   "volume": 5095693.6,
+   "quoteVolume": 710541.19759,
+   "takerBuyBase": 2598803.74,
+   "takerBuyRatio": 0.51
+  },
+  {
+   "date": 1793059200000,
+   "close": 0.1459,
+   "volume": 4899499.3,
+   "quoteVolume": 700105.60756,
+   "takerBuyBase": 2157249.54,
+   "takerBuyRatio": 0.4403
+  },
+  {
+   "date": 1793145600000,
+   "close": 0.1472,
+   "volume": 4084513.7,
+   "quoteVolume": 597266.43577,
+   "takerBuyBase": 2060228.71,
+   "takerBuyRatio": 0.5044
+  },
+  {
+   "date": 1793232000000,
+   "close": 0.1332,
+   "volume": 7142155.6,
+   "quoteVolume": 1007811.8439,
+   "takerBuyBase": 3310389.12,
+   "takerBuyRatio": 0.4635
+  },
+  {
+   "date": 1793318400000,
+   "close": 0.1432,
+   "volume": 10663874.1,
+   "quoteVolume": 1399298.9017,
+   "takerBuyBase": 5327671.5,
+   "takerBuyRatio": 0.4996
+  },
+  {
+   "date": 1793404800000,
+   "close": 0.136,
+   "volume": 6113549.2,
+   "quoteVolume": 848974.18455,
+   "takerBuyBase": 3218172.3,
+   "takerBuyRatio": 0.5264
+  },
+  {
+   "date": 1793491200000,
+   "close": 0.1363,
+   "volume": 4894683.9,
+   "quoteVolume": 677160.83128,
+   "takerBuyBase": 2377347.97,
+   "takerBuyRatio": 0.4857
+  },
+  {
+   "date": 1793577600000,
+   "close": 0.1294,
+   "volume": 3224644.3,
+   "quoteVolume": 428889.55351,
+   "takerBuyBase": 1570079.31,
+   "takerBuyRatio": 0.4869
+  },
+  {
+   "date": 1793664000000,
+   "close": 0.1331,
+   "volume": 2363364.5,
+   "quoteVolume": 311064.88073,
+   "takerBuyBase": 1029008.9,
+   "takerBuyRatio": 0.4354
+  },
+  {
+   "date": 1793750400000,
+   "close": 0.1323,
+   "volume": 4197213.0,
+   "quoteVolume": 556337.35064,
+   "takerBuyBase": 1980245.09,
+   "takerBuyRatio": 0.4718
+  },
+  {
+   "date": 1793836800000,
+   "close": 0.1198,
+   "volume": 5723927.4,
+   "quoteVolume": 720297.13847,
+   "takerBuyBase": 2704555.7,
+   "takerBuyRatio": 0.4725
+  },
+  {
+   "date": 1793923200000,
+   "close": 0.13,
+   "volume": 5851180.1,
+   "quoteVolume": 760722.06702,
+   "takerBuyBase": 2979420.91,
+   "takerBuyRatio": 0.5092
+  },
+  {
+   "date": 1794009600000,
+   "close": 0.1257,
+   "volume": 2831407.9,
+   "quoteVolume": 363117.09684,
+   "takerBuyBase": 1249783.45,
+   "takerBuyRatio": 0.4414
+  },
+  {
+   "date": 1794096000000,
+   "close": 0.1175,
+   "volume": 3050428.9,
+   "quoteVolume": 368060.17618,
+   "takerBuyBase": 1301007.93,
+   "takerBuyRatio": 0.4265
+  },
+  {
+   "date": 1794182400000,
+   "close": 0.1187,
+   "volume": 2551252.7,
+   "quoteVolume": 306852.08427,
+   "takerBuyBase": 1275881.48,
+   "takerBuyRatio": 0.5001
+  },
+  {
+   "date": 1794268800000,
+   "close": 0.1184,
+   "volume": 2899197.5,
+   "quoteVolume": 338981.76422,
+   "takerBuyBase": 1338559.49,
+   "takerBuyRatio": 0.4617
+  },
+  {
+   "date": 1794355200000,
+   "close": 0.1146,
+   "volume": 2733280.9,
+   "quoteVolume": 319498.24064,
+   "takerBuyBase": 1255669.25,
+   "takerBuyRatio": 0.4594
+  },
+  {
+   "date": 1794441600000,
+   "close": 0.1122,
+   "volume": 2223265.3,
+   "quoteVolume": 248997.08576,
+   "takerBuyBase": 993354.94,
+   "takerBuyRatio": 0.4468
+  },
+  {
+   "date": 1794528000000,
+   "close": 0.1089,
+   "volume": 3010585.6,
+   "quoteVolume": 331140.9965,
+   "takerBuyBase": 1261134.31,
+   "takerBuyRatio": 0.4189
+  },
+  {
+   "date": 1794614400000,
+   "close": 0.0953,
+   "volume": 7464802.7,
+   "quoteVolume": 732339.72207,
+   "takerBuyBase": 3459189.57,
+   "takerBuyRatio": 0.4634
+  },
+  {
+   "date": 1794700800000,
+   "close": 0.0954,
+   "volume": 3559330.2,
+   "quoteVolume": 338396.79025,
+   "takerBuyBase": 1917055.25,
+   "takerBuyRatio": 0.5386
+  },
+  {
+   "date": 1794787200000,
+   "close": 0.0945,
+   "volume": 2907364.1,
+   "quoteVolume": 271386.30664,
+   "takerBuyBase": 1252201.72,
+   "takerBuyRatio": 0.4307
+  },
+  {
+   "date": 1794873600000,
+   "close": 0.0958,
+   "volume": 4122781.1,
+   "quoteVolume": 388358.05773,
+   "takerBuyBase": 2021399.57,
+   "takerBuyRatio": 0.4903
+  },
+  {
+   "date": 1794960000000,
+   "close": 0.095,
+   "volume": 3079849.2,
+   "quoteVolume": 292717.03618,
+   "takerBuyBase": 1540848.55,
+   "takerBuyRatio": 0.5003
+  },
+  {
+   "date": 1795046400000,
+   "close": 0.0944,
+   "volume": 2862185.2,
+   "quoteVolume": 273241.12697,
+   "takerBuyBase": 1425368.23,
+   "takerBuyRatio": 0.498
+  },
+  {
+   "date": 1795132800000,
+   "close": 0.087,
+   "volume": 3656515.2,
+   "quoteVolume": 324090.10827,
+   "takerBuyBase": 1752202.08,
+   "takerBuyRatio": 0.4792
+  },
+  {
+   "date": 1795219200000,
+   "close": 0.0864,
+   "volume": 5536001.6,
+   "quoteVolume": 465156.65204,
+   "takerBuyBase": 2557632.74,
+   "takerBuyRatio": 0.462
+  },
+  {
+   "date": 1795305600000,
+   "close": 0.0781,
+   "volume": 219522337.0,
+   "quoteVolume": 15380043.20614,
+   "takerBuyBase": 114019901.84,
+   "takerBuyRatio": 0.5194
+  },
+  {
+   "date": 1795392000000,
+   "close": 0.0763,
+   "volume": 96278240.6,
+   "quoteVolume": 7655774.12749,
+   "takerBuyBase": 46569784.98,
+   "takerBuyRatio": 0.4837
+  },
+  {
+   "date": 1795478400000,
+   "close": 0.0757,
+   "volume": 28776956.5,
+   "quoteVolume": 2168915.75799,
+   "takerBuyBase": 14641715.47,
+   "takerBuyRatio": 0.5088
+  },
+  {
+   "date": 1795564800000,
+   "close": 0.074,
+   "volume": 27878323.5,
+   "quoteVolume": 2047333.56567,
+   "takerBuyBase": 13303535.97,
+   "takerBuyRatio": 0.4772
+  },
+  {
+   "date": 1795651200000,
+   "close": 0.0738,
+   "volume": 13180965.7,
+   "quoteVolume": 977447.91441,
+   "takerBuyBase": 5949887.92,
+   "takerBuyRatio": 0.4514
+  },
+  {
+   "date": 1795737600000,
+   "close": 0.0988,
+   "volume": 45214990.3,
+   "quoteVolume": 4182647.04914,
+   "takerBuyBase": 23733348.41,
+   "takerBuyRatio": 0.5249
+  },
+  {
+   "date": 1795824000000,
+   "close": 0.082,
+   "volume": 113628074.4,
+   "quoteVolume": 10209146.53467,
+   "takerBuyBase": 56529967.01,
+   "takerBuyRatio": 0.4975
+  },
+  {
+   "date": 1795910400000,
+   "close": 0.0837,
+   "volume": 36365970.5,
+   "quoteVolume": 3121675.06774,
+   "takerBuyBase": 17586583.33,
+   "takerBuyRatio": 0.4836
+  },
+  {
+   "date": 1795996800000,
+   "close": 0.0769,
+   "volume": 19075785.6,
+   "quoteVolume": 1477995.44904,
+   "takerBuyBase": 9291815.17,
+   "takerBuyRatio": 0.4871
+  },
+  {
+   "date": 1796083200000,
+   "close": 0.0891,
+   "volume": 54133727.3,
+   "quoteVolume": 4721722.65776,
+   "takerBuyBase": 27023556.67,
+   "takerBuyRatio": 0.4992
+  },
+  {
+   "date": 1796169600000,
+   "close": 0.0875,
+   "volume": 10791982.1,
+   "quoteVolume": 975958.35861,
+   "takerBuyBase": 5022588.47,
+   "takerBuyRatio": 0.4654
+  }
+ ]
+}
