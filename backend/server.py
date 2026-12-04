@@ -56,6 +56,7 @@ from backend import (
     neuron_core,
     neuron_logistic,
     neuron_memory,
+    onset,
     screening,
     screening_v2,
     weight_lab,
@@ -192,7 +193,7 @@ async def _screen_symbol(
     kline_payload: dict[str, Any],
 ) -> dict[str, Any]:
     candles = kline_payload["candles"]
-    result = compute_features(candles)
+    result = compute_features(market_data.closed_candles(candles))
     result = enrich_with_ticker(result, ticker)
     sym_clean = symbol.upper().strip()
     result["symbol"] = sym_clean
@@ -757,6 +758,12 @@ async def screen_symbol(symbol: str, source: str = Query("auto", pattern="^(auto
     ]
     result["series"] = series
     result["marketSource"] = uni.get("source")
+    # Lapisan Onset: penanda tampilan saja (tidak memengaruhi skor/verdict) dan tidak
+    # boleh menggagalkan screening bila gagal.
+    try:
+        result["onset"] = onset.evaluate(market_data.closed_candles(candles))
+    except Exception as exc:  # noqa: BLE001 - informasi opsional
+        result["onset"] = {"ok": False, "state": "UNAVAILABLE", "reason": f"onset gagal: {exc}"}
     return {"ok": True, **result}
 
 
@@ -871,7 +878,7 @@ async def fp_universe(
         )
         if not fp_res.get("ok"):
             continue
-        screen_res = compute_features(candles)
+        screen_res = compute_features(market_data.closed_candles(candles))
         verdict = screen_res.get("verdict", "NEUTRAL") if screen_res.get("ok") else "INSUFFICIENT_DATA"
         v_meta = VERDICT_META.get(verdict, VERDICT_META["NEUTRAL"])
         tk = tickers.get(sym) or {}
@@ -997,7 +1004,7 @@ async def fp_asset(
         prefer_seed=(pref == "seed"),
     )
 
-    screen_res = compute_features(candles)
+    screen_res = compute_features(market_data.closed_candles(candles))
     screening_block: Optional[dict[str, Any]] = None
     if screen_res.get("ok"):
         v = screen_res["verdict"]
@@ -1550,7 +1557,8 @@ async def _screen_v2_result(client: httpx.AsyncClient, symbol: str) -> dict[str,
     if payload.get("unavailable"):
         raise HTTPException(status_code=503, detail="Bursa tidak bisa dihubungi dari server ini — coba lagi sebentar.")
     regime = await _btc_regime(client)
-    result = screening_v2.compute_features_v2(payload.get("candles") or [], regime=regime)
+    result = screening_v2.compute_features_v2(
+        market_data.closed_candles(payload.get("candles") or []), regime=regime)
     result["symbol"] = symbol.upper().strip()
     result["sources"] = {"market": payload.get("source"), "klines": payload.get("source"),
                          "live": bool(payload.get("live"))}

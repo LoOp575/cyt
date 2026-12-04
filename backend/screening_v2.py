@@ -32,6 +32,11 @@ from math import exp, log
 from statistics import mean, pstdev
 from typing import Any, Optional
 
+try:
+    from backend import volume_robust
+except ImportError:  # dijalankan langsung: python3 backend/<modul>.py
+    import volume_robust  # type: ignore[no-redef]
+
 EPS = 1e-9
 WINDOW = 30
 VWAP_WINDOW = 20
@@ -304,6 +309,9 @@ def compute_features_v2(
                     "redFlagExcluded": red_flag, "belowVwap": price <= vwap_20,
                     "aboveBlowoffCap": g_org > G_MAX, "approxFeatures": not prior},
         "reasons": reasons, "exitTriggers": exit_reasons,
+        # Informasional saja — TIDAK dipakai skor/filter/verdict (lihat backend/volume_robust.py).
+        "diagnostics": volume_robust.spike_diagnostics(
+            [c["volume"] for c in cur], [c["volume"] for c in prev]),
     }
 
 def formula_spec_v2() -> dict[str, Any]:
