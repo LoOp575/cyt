@@ -284,6 +284,22 @@ def _parse_klines(raw: Any) -> list[dict]:
     return out
 
 
+DAY_MS = 86_400_000
+
+
+def closed_candles(candles: list[dict], now_ms: Optional[float] = None) -> list[dict]:
+    """Buang candle harian yang belum tutup (candle hari UTC berjalan).
+
+    ``date`` adalah waktu buka candle dalam ms. Candle dianggap tertutup bila
+    ``date + 24 jam <= sekarang``. Candle yang belum tutup memuat volume parsial,
+    sehingga RVOL dan jumlah volume window jadi bias ke bawah/atas yang menyesatkan.
+    Mengembalikan list baru; input tidak diubah.
+    """
+    if now_ms is None:
+        now_ms = time.time() * 1000.0
+    return [c for c in candles if int(c.get("date") or 0) + DAY_MS <= now_ms]
+
+
 # Minimum daily history for the adapted model (must match screening.MIN_HISTORY).
 # Symbols younger than this cannot be scored; they must NOT be replaced by
 # synthetic candles, because that would show invented data for a real coin.
