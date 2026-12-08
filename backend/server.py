@@ -1500,6 +1500,65 @@ async def fp_live_memory_journal(
         raise HTTPException(status_code=503, detail=f"FP Live memory journal unavailable: {exc}")
 
 
+@app.get("/api/fp-live/memory/calibrate")
+async def fp_live_memory_calibrate(
+    request: Request,
+    symbol: str = Query("BTCUSDT", min_length=5, max_length=20),
+    horizonMin: int = Query(30, ge=5, le=60),
+    minSamples: int = Query(100, ge=100, le=500),
+):
+    """Authenticated causal replay. Stores the best candidate as inactive only."""
+    secret = (
+        os.getenv("FP_LIVE_CALIBRATION_SECRET")
+        or os.getenv("FP_LIVE_MEMORY_CRON_SECRET")
+        or os.getenv("CRON_SECRET")
+    )
+    supplied = request.headers.get("authorization", "")
+    if not secret or not hmac.compare_digest(supplied, f"Bearer {secret}"):
+        raise HTTPException(status_code=401, detail="Unauthorized calibration request.")
+    if not fp_live_memory_store.is_configured():
+        raise HTTPException(status_code=503, detail="Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    if horizonMin not in (5, 15, 30, 60):
+        raise HTTPException(status_code=400, detail="horizonMin must be 5, 15, 30, or 60.")
+    try:
+        from backend.adaptive_intelligence import replay as fp_live_replay
+        from backend.adaptive_intelligence.contract import calibration_checksum
+
+        result = await fp_live_replay.run_calibration_replay(
+            _http_client(), symbol=symbol.upper(),
+            horizon_min=horizonMin, min_samples=minSamples,
+        )
+        accepted = next(
+            (item for item in result.get("candidates", [])
+             if item.get("status") == "candidate"),
+            None,
+        )
+        if accepted:
+            payload = {
+                "contract_version": 1,
+                "calibration_id": f"candidate-{symbol.upper()}-{horizonMin}-{uuid4().hex[:12]}",
+                "version": f"replay-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+                "status": "candidate",
+                "asset": symbol.upper(),
+                "horizon_min": horizonMin,
+                "regime": "any",
+                "parameters": accepted["parameters"],
+            }
+            payload["checksum"] = calibration_checksum(payload)
+            result["storedCandidate"] = await fp_live_registry.store_candidate(
+                _http_client(), payload
+            )
+            result["promotion"] = "manual_approval_required"
+        else:
+            result["storedCandidate"] = None
+            result["promotion"] = "no_candidate_passed_both_train_and_holdout"
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FP Live calibration replay failed: {exc}")
+
+
 @app.get("/api/fp-live/memory/cron")
 async def fp_live_memory_cron(request: Request):
     """Authenticated Vercel Cron: capture BTC 5/15/30/60m predictions and mature outcomes."""
