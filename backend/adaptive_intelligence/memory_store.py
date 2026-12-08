@@ -107,6 +107,8 @@ async def _closed_1m_candles(client: httpx.AsyncClient, symbol: str = SYMBOL):
     now_ms = datetime.now(timezone.utc).timestamp() * 1000
     errors = []
     for source, base, _params in _kline_hosts():
+        if source not in {'binance-vision', 'binance-us', 'binance-spot'}:
+            continue
         try:
             response = await client.get(
                 base, params={"symbol": symbol, "interval": "1m", "limit": "1000"},
