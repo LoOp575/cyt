@@ -218,3 +218,44 @@ def test_memory_persists_only_real_live_orderbook(monkeypatch):
     assert len(calls) == 1
     assert calls[0]["table"] == "fp_live_orderbook_observations"
     assert calls[0]["payload"]["snapshot"]["live"] is True
+
+
+
+def test_orderbook_asof_sorts_timestamps_by_utc_not_string_order():
+    from datetime import datetime, timezone
+    from backend.adaptive_intelligence.replay import _book_asof
+
+    # 11:05 at +02:00 is 09:05 UTC and must be newer than 09:00 UTC.
+    books = [
+        {"captured_at": "2026-12-08T09:00:00+00:00",
+         "snapshot": {"live": True, "weightedObi": 0.1}},
+        {"captured_at": "2026-12-08T11:05:00+02:00",
+         "snapshot": {"live": True, "weightedObi": 0.9}},
+    ]
+    origin = int(datetime(2026, 12, 8, 9, 6, tzinfo=timezone.utc).timestamp() * 1000)
+    assert _book_asof(books, origin)["weightedObi"] == 0.9
+
+
+def test_replay_insufficient_history_returns_clean_diagnostics():
+    import asyncio
+    from backend.adaptive_intelligence.replay import run_calibration_replay
+
+    class EmptyResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return []
+
+    class EmptyClient:
+        async def get(self, *args, **kwargs):
+            return EmptyResponse()
+
+    result = asyncio.run(run_calibration_replay(
+        EmptyClient(), symbol="BTCUSDT", horizon_min=5, min_samples=100,
+    ))
+    assert result["ok"] is False
+    assert result["reason"] == "insufficient_market_history"
+    assert result["storedOrderbookSnapshots"] == 0
+    assert result["orderbookReplayCoverage"] == 0.0
+    assert result["orderbookWeightTunable"] is False
