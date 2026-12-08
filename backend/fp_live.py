@@ -1626,6 +1626,8 @@ def backtest_fp_live(
         "agreedWinRate": wra,
         "brier": br2,
         "brierV1": br1,
+        "brierReference": 0.25,
+        "brierSkillVsCoinFlip": round(1.0 - (br2 / 0.25), 4),
         "bandPredAvg": round(mean(r["inBandPred"] for r in recs), 4),
         "bandActualAvg": round(mean(r["inBandActual"] for r in recs), 4),
         "p10p90Coverage": round(mean(r["p10p90Actual"] for r in recs), 4),
