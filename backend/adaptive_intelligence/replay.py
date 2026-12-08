@@ -106,12 +106,11 @@ def _book_asof(orderbooks: list[dict[str, Any]], origin_ms: int,
     """Return newest live snapshot at/before origin, rejecting future or stale data."""
     if not orderbooks:
         return None
-    times = [
-        _timestamp_ms(row["captured_at"])
-        for row in orderbooks
-        if row.get("captured_at")
-    ]
-    valid_rows = [row for row in orderbooks if row.get("captured_at")]
+    valid_rows = sorted(
+        (row for row in orderbooks if row.get("captured_at")),
+        key=lambda row: _timestamp_ms(row["captured_at"]),
+    )
+    times = [_timestamp_ms(row["captured_at"]) for row in valid_rows]
     index = bisect_right(times, int(origin_ms)) - 1
     if index < 0:
         return None
@@ -176,7 +175,10 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
     contract = _calibration_payload(symbol, h, params)
     one_by_open = {int(c["date"]): c for c in candles_1m}
     one_opens = [int(c["date"]) for c in candles_1m]
-    books = sorted((orderbooks or []), key=lambda row: row.get("captured_at", ""))
+    books = sorted(
+        (orderbooks or []),
+        key=lambda row: _timestamp_ms(row["captured_at"]) if row.get("captured_at") else -1,
+    )
     step = h // 5
     rows: list[dict[str, float]] = []
     start = 52
@@ -259,9 +261,9 @@ async def run_calibration_replay(client: httpx.AsyncClient, *,
         return {
             "ok": False, "reason": "insufficient_market_history",
             "stored5m": len(candles5), "stored1m": len(candles1),
-        "storedOrderbookSnapshots": len(orderbooks),
-        "orderbookReplayCoverage": round(book_coverage, 4),
-        "orderbookWeightTunable": book_coverage >= 0.80,
+            "storedOrderbookSnapshots": len(orderbooks),
+            "orderbookReplayCoverage": 0.0,
+            "orderbookWeightTunable": False,
             "required5m": 52, "required1m": 60,
         }
 
