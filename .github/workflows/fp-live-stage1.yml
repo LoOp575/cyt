@@ -1,6 +1,14 @@
 name: FP Live Stage 1 Checks
 
 on:
+  pull_request:
+    branches:
+      - "fix/fp-live-stage-1"
+    paths:
+      - "backend/**"
+      - "scripts/fp_live_calibration.py"
+      - ".github/workflows/fp-live-stage1.yml"
+      - "requirements.txt"
   push:
     branches:
       - "fix/fp-live-stage-1"
