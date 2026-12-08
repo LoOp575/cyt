@@ -6,6 +6,7 @@ on:
       - "fix/fp-live-stage-1"
     paths:
       - "backend/**"
+      - "scripts/fp_live_calibration.py"
       - ".github/workflows/fp-live-stage1.yml"
       - "requirements.txt"
   workflow_dispatch:
