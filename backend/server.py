@@ -1543,6 +1543,18 @@ async def fp_live_memory_calibrate(
                 "horizon_min": horizonMin,
                 "regime": "any",
                 "parameters": accepted["parameters"],
+                "validation": {
+                    "baselineTrainBrier": result.get("baselineTrainBrier"),
+                    "baselineHoldoutBrier": result.get("baselineHoldoutBrier"),
+                    "candidateTrainBrier": accepted.get("trainBrier"),
+                    "candidateHoldoutBrier": accepted.get("holdoutBrier"),
+                    "trainSamples": accepted.get("trainSamples"),
+                    "holdoutSamples": accepted.get("holdoutSamples"),
+                    "beatsBaselineTrain": accepted.get("beatsBaselineTrain"),
+                    "beatsBaselineHoldout": accepted.get("beatsBaselineHoldout"),
+                    "dataSource": result.get("dataSource"),
+                    "replayMethod": result.get("replayMethod"),
+                },
             }
             payload["checksum"] = calibration_checksum(payload)
             result["storedCandidate"] = await fp_live_registry.store_candidate(
