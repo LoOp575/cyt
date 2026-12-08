@@ -849,6 +849,8 @@ def _build_rounded_narrative(
         "totalComponents": n_total,
         "mainThesis": main_thesis,
         "counterAndWait": counter_text,
+        "scorecardNote": "Scorecard 5 komponen menjelaskan faktor pendukung dan penahan; arah akhir NAIK/TURUN/NETRAL ditentukan oleh distribusi probabilitas PDE (pUp/pDown), bukan jumlah sinyal scorecard.",
+
         "extraNotes": extra_notes,
         "keyLevels": key_levels,
     }
@@ -1504,14 +1506,15 @@ def backtest_fp_live(
     symbol: str = "BTCUSDT",
     horizon_min: int = 30,
     target_band: Optional[float] = None,
-    step_bars: int = 3,
+    step_bars: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Chronological walk-forward directional audit on closed 5m candles (zero lookahead)."""
+    """Chronological, non-overlapping 5m-only walk-forward audit (zero lookahead)."""
     rows = fp_v1._sanitize_candles(candles_5m)
     closed = rows[:-1] if len(rows) > MIN_5M_BARS + 10 else rows
     h_bars = max(1, int(round(clamp(horizon_min, 5, 120) / 5.0)))
     h_actual = h_bars * 5
-    step = max(1, int(step_bars))
+    # Never allow adjacent evaluation windows to share future-return bars.
+    step = max(h_bars, int(step_bars)) if step_bars is not None else h_bars
 
     start_idx = max(MIN_5M_BARS, 56)
     max_anchor = len(closed) - h_bars
@@ -1573,6 +1576,10 @@ def backtest_fp_live(
                 "brierV1": (p1 - y_up) ** 2,
                 "inBandActual": 1.0 if abs(real_lr) <= float(fc["targetBand"]) else 0.0,
                 "inBandPred": float(fc["stats"]["pStayBand"]),
+                "p10p90Actual": 1.0 if (
+                    float(fc["stats"]["priceQuantiles"]["p10"]) <= exit_p
+                    <= float(fc["stats"]["priceQuantiles"]["p90"])
+                ) else 0.0,
             }
         )
 
@@ -1593,7 +1600,7 @@ def backtest_fp_live(
     # Adaptive reliability factor from past 20h performance
     brake_factor = 1.0
     brake_note = ""
-    if wr2 is not None and len(act2) >= 12 and (wr2 < 0.47 and br2 > 0.258):
+    if wr2 is not None and len(act2) >= 30 and (wr2 < 0.47 and br2 > 0.258):
         brake_factor = clamp(0.58 + 0.8 * max(0.0, wr2 - 0.35), 0.58, 0.82)
         brake_note = (
             f"Kalibrasi historis aktif ({int((1 - brake_factor)*100)}% redaman): dalam ~20 jam terakhir "
@@ -1604,6 +1611,9 @@ def backtest_fp_live(
     return {
         "ok": True,
         "horizonMin": h_actual,
+        "auditScope": "Audit historis ini memakai fitur candle 5m saja; tidak mereplikasi feed 1m, live order book, WebSocket, atau BTC leader guard.",
+        "sampleStepBars": step,
+        "nonOverlapping": step >= h_bars,
         "totalSamples": len(recs),
         "activeCount": len(act2),
         "activeHits": sum(1 for r in act2 if r["hit"]),
@@ -1618,6 +1628,7 @@ def backtest_fp_live(
         "brierV1": br1,
         "bandPredAvg": round(mean(r["inBandPred"] for r in recs), 4),
         "bandActualAvg": round(mean(r["inBandActual"] for r in recs), 4),
+        "p10p90Coverage": round(mean(r["p10p90Actual"] for r in recs), 4),
         "recommendedBrake": round(brake_factor, 3),
         "brakeNote": brake_note,
         "recentSignals": [
@@ -1756,7 +1767,6 @@ async def build_fp_live_bundle(
             symbol=sym,
             horizon_min=int(round(horizon_min)),
             target_band=target_band,
-            step_bars=3,
         )
         FP_LIVE_BT_CACHE.set(bt_key, backtest)
 
