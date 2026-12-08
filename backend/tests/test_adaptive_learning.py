@@ -100,3 +100,22 @@ def test_replay_uses_only_past_candles_and_non_overlapping_targets(monkeypatch):
         rows[i + 1]["origin_ms"] - rows[i]["origin_ms"] >= 5 * 60_000
         for i in range(len(rows) - 1)
     )
+
+
+
+def test_optimizer_rejects_candidates_with_different_replay_origins():
+    calls = {"count": 0}
+    def replay(params):
+        calls["count"] += 1
+        rows = [
+            {"p_up": 0.55, "actual_up": float(i % 2),
+             "origin_ms": float(i), "target_ms": float(i + 1)}
+            for i in range(120)
+        ]
+        if params["drift_scale"] != 1.0:
+            rows[0]["origin_ms"] = -1.0
+        return rows
+
+    result = search_candidates(replay, min_samples=100)
+    assert result["ok"]
+    assert all(c["parameter"] != "drift_scale" for c in result["candidates"])
