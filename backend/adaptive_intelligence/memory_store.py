@@ -16,6 +16,7 @@ import httpx
 
 TABLE = "fp_live_prediction_memory"
 MARKET_TABLE = "fp_live_market_observations"
+ORDERBOOK_TABLE = "fp_live_orderbook_observations"
 HORIZONS = (5, 15, 30, 60)
 BAR_MS = 300_000
 SYMBOL = "BTCUSDT"
@@ -194,6 +195,26 @@ async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
                    table=MARKET_TABLE)
     return len(rows)
 
+
+async def _persist_orderbook_snapshot(client: httpx.AsyncClient, symbol: str,
+                                      snapshot: dict[str, Any], captured_at: datetime) -> int:
+    """Persist only a real exchange orderbook snapshot, never a seed/fallback."""
+    if not isinstance(snapshot, dict) or snapshot.get("live") is not True:
+        return 0
+    row = {
+        "symbol": symbol.upper(),
+        "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
+        "snapshot": snapshot,
+        "source": str(snapshot.get("source") or "exchange-live"),
+    }
+    await _request(
+        client, "POST", payload=row,
+        prefer="resolution=ignore-duplicates,return=minimal",
+        table=ORDERBOOK_TABLE,
+    )
+    return 1
+
+
 def _one_minute_asof(candles: list[dict[str, Any]], origin_ms: int) -> list[dict[str, Any]]:
     """Return only 1m candles fully closed by the 5m forecast origin."""
     return [
@@ -204,7 +225,7 @@ def _one_minute_asof(candles: list[dict[str, Any]], origin_ms: int) -> list[dict
 
 async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[str, Any]:
     """Capture one closed 5m market snapshot and forecasts at 5/15/30/60m."""
-    from backend.fp_live import forecast_fp_live
+    from backend.fp_live import fetch_live_orderbook_walls, forecast_fp_live
 
     candles = await _closed_5m_candles(client, symbol)
     candles_1m = await _closed_1m_candles(client, symbol)
@@ -217,6 +238,22 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
     latest = candles[-1]
     candle_open_ms = int(latest["date"])
     origin_ms = candle_open_ms + BAR_MS
+    # Capture a genuine live book for subsequent causal replay origins. It is
+    # deliberately NOT fed into this just-closed candle's forecast because the
+    # network snapshot is captured after origin_ms and would be lookahead.
+    orderbook_saved = 0
+    try:
+        book_snapshot = await fetch_live_orderbook_walls(
+            client, symbol, anchor_price=float(latest["close"]),
+            decay_lambda=280.0, prefer_seed=False,
+        )
+        captured_at = datetime.now(timezone.utc)
+        orderbook_saved = await _persist_orderbook_snapshot(
+            client, symbol, book_snapshot, captured_at,
+        )
+    except Exception:
+        # Orderbook collection is additive and must not stop candle memory.
+        orderbook_saved = 0
     feature_1m = _one_minute_asof(candles_1m, origin_ms)
     if len(feature_1m) < 60:
         raise RuntimeError("Insufficient 1m candles available at the 5m forecast origin.")
