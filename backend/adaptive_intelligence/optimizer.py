@@ -1,0 +1,75 @@
+"""Walk-forward candidate search over replayed FP Live historical windows.
+
+A replay callback must re-run the unchanged FP Live equations on each historical
+window with the supplied parameter set. This module never uses synthetic labels
+and never approves or deploys candidates by itself.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Callable
+
+from .contract import DEFAULT_PARAMETERS, PARAMETER_BOUNDS
+
+ReplayFn = Callable[[dict[str, float]], list[dict[str, float]]]
+
+
+def _brier(rows: list[dict[str, float]]) -> float:
+    if not rows:
+        return math.inf
+    return sum((float(r["p_up"]) - float(r["actual_up"])) ** 2 for r in rows) / len(rows)
+
+
+def search_candidates(replay: ReplayFn, *,
+                      baseline: dict[str, float] | None = None,
+                      min_samples: int = 100) -> dict[str, Any]:
+    """Select on earlier replay windows, report untouched chronological holdout.
+
+    The replay callback is responsible for strict no-lookahead feature windows.
+    Only a candidate that beats baseline on both train and holdout is marked
+    'candidate'; no candidate is ever auto-approved.
+    """
+    base = dict(baseline or DEFAULT_PARAMETERS)
+    base_rows = replay(base)
+    if len(base_rows) < min_samples:
+        return {"ok": False, "reason": "insufficient_samples",
+                "samples": len(base_rows), "required": min_samples}
+    split = max(1, min(len(base_rows) - 1, int(len(base_rows) * 0.70)))
+    train_idx = list(range(split))
+    hold_idx = list(range(split, len(base_rows)))
+    baseline_train = _brier([base_rows[i] for i in train_idx])
+    baseline_hold = _brier([base_rows[i] for i in hold_idx])
+
+    candidates = []
+    # Bounded one-factor-at-a-time search avoids an explosive Cartesian grid.
+    for key, (lo, hi) in PARAMETER_BOUNDS.items():
+        center = float(base.get(key, 1.0))
+        for factor in (0.85, 0.925, 1.075, 1.15):
+            value = min(hi, max(lo, center * factor))
+            if abs(value - center) < 1e-12:
+                continue
+            params = dict(base)
+            params[key] = round(value, 6)
+            rows = replay(params)
+            if len(rows) != len(base_rows):
+                continue
+            train = _brier([rows[i] for i in train_idx])
+            hold = _brier([rows[i] for i in hold_idx])
+            candidates.append({
+                "parameter": key, "value": params[key], "parameters": params,
+                "trainBrier": round(train, 8), "holdoutBrier": round(hold, 8),
+                "trainSamples": split, "holdoutSamples": len(hold_idx),
+                "beatsBaselineTrain": train < baseline_train,
+                "beatsBaselineHoldout": hold < baseline_hold,
+                "status": "candidate" if train < baseline_train and hold < baseline_hold else "rejected",
+            })
+    candidates.sort(key=lambda c: (c["status"] != "candidate", c["holdoutBrier"]))
+    return {
+        "ok": True, "baseline": base,
+        "baselineTrainBrier": round(baseline_train, 8),
+        "baselineHoldoutBrier": round(baseline_hold, 8),
+        "samples": len(base_rows), "trainSamples": split,
+        "holdoutSamples": len(hold_idx), "candidates": candidates,
+        "promotion": "manual_validation_required",
+        "note": "Replay-only candidate search; no live deployment or automatic approval.",
+    }
