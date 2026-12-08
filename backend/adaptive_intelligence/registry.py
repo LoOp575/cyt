@@ -51,3 +51,40 @@ async def load_active_calibration(client: httpx.AsyncClient, *, symbol: str,
         if not validate_calibration_contract(payload):
             return payload
     return None
+
+
+
+async def store_candidate(client: httpx.AsyncClient, payload: dict[str, Any]) -> dict[str, Any]:
+    """Persist one validated inactive candidate; never approve or activate it."""
+    errors = validate_calibration_contract(payload)
+    if errors:
+        raise ValueError("Invalid calibration candidate: " + ", ".join(errors))
+    if payload.get("status") != "candidate":
+        raise ValueError("Only candidate status may be inserted by replay.")
+    if not is_configured():
+        raise RuntimeError("Supabase calibration registry is not configured.")
+    row = {
+        "calibration_id": payload["calibration_id"],
+        "contract_version": payload["contract_version"],
+        "version": payload["version"],
+        "symbol": payload.get("asset") or "*",
+        "horizon_min": int(payload.get("horizon_min") or 0),
+        "regime": payload.get("regime") or "any",
+        "parameters": payload["parameters"],
+        "checksum": payload["checksum"],
+        "status": "candidate",
+        "active": False,
+        "approved_at": None,
+    }
+    headers = {**_headers(), "Content-Type": "application/json",
+               "Prefer": "resolution=ignore-duplicates,return=representation"}
+    response = await client.post(
+        os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1/" + TABLE,
+        json=row, headers=headers, timeout=20,
+    )
+    if response.status_code >= 400:
+        raise RuntimeError(
+            f"Calibration candidate insert HTTP {response.status_code}: {response.text[:250]}"
+        )
+    body = response.json() if response.content else []
+    return body[0] if isinstance(body, list) and body else row
