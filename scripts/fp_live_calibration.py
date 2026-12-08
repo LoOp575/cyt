@@ -260,6 +260,7 @@ def main() -> None:
         summary[scenario]["activeSignals"] = sum(int(r["activeSignals"]) for r in group)
     print(json.dumps({
         "auditType": "synthetic_controlled_stress_test",
+        "productionCalibrationApplied": False,
         "forecastPath": "forecast_fp_live, 5m candles only",
         "horizonMin": 30,
         "warmupBars": WARMUP,
