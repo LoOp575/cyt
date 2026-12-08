@@ -194,6 +194,14 @@ async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
                    table=MARKET_TABLE)
     return len(rows)
 
+def _one_minute_asof(candles: list[dict[str, Any]], origin_ms: int) -> list[dict[str, Any]]:
+    """Return only 1m candles fully closed by the 5m forecast origin."""
+    return [
+        candle for candle in candles
+        if int(candle["date"]) + 60_000 <= int(origin_ms)
+    ]
+
+
 async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[str, Any]:
     """Capture one closed 5m market snapshot and forecasts at 5/15/30/60m."""
     from backend.fp_live import forecast_fp_live
@@ -208,11 +216,15 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
     persisted_1m = await _persist_new_market_candles(client, symbol, candles_1m, "1m")
     latest = candles[-1]
     candle_open_ms = int(latest["date"])
+    origin_ms = candle_open_ms + BAR_MS
+    feature_1m = _one_minute_asof(candles_1m, origin_ms)
+    if len(feature_1m) < 60:
+        raise RuntimeError("Insufficient 1m candles available at the 5m forecast origin.")
     inserted: list[dict[str, Any]] = []
     for horizon in HORIZONS:
         forecast = forecast_fp_live(
             candles, symbol=symbol, horizon_min=float(horizon),
-            candles_1m=candles_1m[-90:],
+            candles_1m=feature_1m[-90:],
             include_curve=False, include_first_passage=False,
         )
         if not forecast.get("ok"):
