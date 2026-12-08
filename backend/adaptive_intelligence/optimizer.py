@@ -59,7 +59,7 @@ def search_candidates(replay: ReplayFn, *,
     # Bounded one-factor-at-a-time search avoids an explosive Cartesian grid.
     for key, (lo, hi) in PARAMETER_BOUNDS.items():
         center = float(base.get(key, 1.0))
-        for factor in (0.85, 0.925, 1.075, 1.15):
+        for factor in (0.90, 1.10):
             value = min(hi, max(lo, center * factor))
             if abs(value - center) < 1e-12:
                 continue
