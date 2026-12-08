@@ -58,7 +58,11 @@ def search_candidates(replay: ReplayFn, *,
 
     candidates = []
     # Bounded one-factor-at-a-time search avoids an explosive Cartesian grid.
+    # Reject unknown names rather than silently reporting an incomplete search.
     tunable = set(tunable_parameters) if tunable_parameters is not None else set(PARAMETER_BOUNDS)
+    unknown = sorted(tunable - set(PARAMETER_BOUNDS))
+    if unknown:
+        raise ValueError("Unknown tunable parameters: " + ", ".join(unknown))
     for key, (lo, hi) in PARAMETER_BOUNDS.items():
         if key not in tunable:
             continue
