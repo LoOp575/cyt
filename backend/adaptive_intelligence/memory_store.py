@@ -79,16 +79,46 @@ def _snapshot(forecast: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _closed_5m_candles(client: httpx.AsyncClient, symbol: str = SYMBOL):
-    from backend.market_data import _parse_klines
-    response = await client.get(
-        "https://api.binance.com/api/v3/klines",
-        params={"symbol": symbol, "interval": "5m", "limit": "500"},
-        timeout=20,
-    )
-    response.raise_for_status()
+    from backend.market_data import _parse_klines, _kline_hosts
     now_ms = datetime.now(timezone.utc).timestamp() * 1000
-    rows = _parse_klines(response.json())
-    return [row for row in rows if int(row["date"]) + BAR_MS <= now_ms]
+    errors = []
+    for source, base, _params in _kline_hosts():
+        try:
+            response = await client.get(
+                base, params={"symbol": symbol, "interval": "5m", "limit": "500"},
+                timeout=12,
+            )
+            response.raise_for_status()
+            rows = _parse_klines(response.json())
+            closed = [row for row in rows if int(row["date"]) + BAR_MS <= now_ms]
+            if len(closed) >= 70:
+                return closed
+            errors.append(f"{source}: only {len(closed)} closed candles")
+        except Exception as exc:
+            errors.append(f"{source}: {exc}")
+    raise RuntimeError("No reliable closed 5m market history: " + "; ".join(errors[-3:]))
+
+
+async def _closed_1m_candles(client: httpx.AsyncClient, symbol: str = SYMBOL):
+    """Fetch real closed 1m candles only; derived sub-bars are forbidden in replay."""
+    from backend.market_data import _parse_klines, _kline_hosts
+    now_ms = datetime.now(timezone.utc).timestamp() * 1000
+    errors = []
+    for source, base, _params in _kline_hosts():
+        try:
+            response = await client.get(
+                base, params={"symbol": symbol, "interval": "1m", "limit": "1000"},
+                timeout=12,
+            )
+            response.raise_for_status()
+            rows = _parse_klines(response.json())
+            closed = [row for row in rows if int(row["date"]) + 60_000 <= now_ms]
+            if len(closed) >= 60:
+                return closed
+            errors.append(f"{source}: only {len(closed)} closed 1m candles")
+        except Exception as exc:
+            errors.append(f"{source}: {exc}")
+    raise RuntimeError("No reliable closed 1m market history: " + "; ".join(errors[-3:]))
 
 
 async def label_matured(client: httpx.AsyncClient, symbol: str = SYMBOL) -> int:
@@ -129,10 +159,11 @@ async def label_matured(client: httpx.AsyncClient, symbol: str = SYMBOL) -> int:
 
 
 async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
-                                      candles: list[dict[str, Any]]) -> int:
+                                      candles: list[dict[str, Any]],
+                                      interval: str = "5m") -> int:
     latest = await _request(client, "GET", {
         "select": "candle_open_at", "symbol": f"eq.{symbol.upper()}",
-        "interval": "eq.5m", "order": "candle_open_at.desc", "limit": "1",
+        "interval": f"eq.{interval}", "order": "candle_open_at.desc", "limit": "1",
     }, table=MARKET_TABLE)
     last_ms = -1
     if latest:
@@ -143,13 +174,16 @@ async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
     if not fresh:
         return 0
     rows = [{
-        "symbol": symbol.upper(), "interval": "5m",
+        "symbol": symbol.upper(), "interval": interval,
         "candle_open_at": _iso(int(c["date"])),
         "open": float(c["open"]), "high": float(c["high"]),
         "low": float(c["low"]), "close": float(c["close"]),
         "volume": float(c["volume"]),
+        "quote_volume": float(c.get("quoteVolume") or float(c["close"]) * float(c["volume"])),
+        "trades": float(c.get("trades") or 0.0),
         "taker_buy_base": float(c.get("takerBuyBase") or 0.0),
-        "source": "binance-spot-5m-closed",
+        "taker_buy_quote": float(c.get("takerBuyQuote") or 0.0),
+        "source": f"binance-spot-{interval}-closed",
     } for c in fresh]
     await _request(client, "POST", payload=rows,
                    prefer="resolution=ignore-duplicates,return=minimal",
@@ -161,15 +195,20 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
     from backend.fp_live import forecast_fp_live
 
     candles = await _closed_5m_candles(client, symbol)
-    if len(candles) < 70:
-        raise RuntimeError(f"Insufficient closed 5m candles for memory: {len(candles)}")
-    await _persist_new_market_candles(client, symbol, candles)
+    candles_1m = await _closed_1m_candles(client, symbol)
+    if len(candles) < 70 or len(candles_1m) < 60:
+        raise RuntimeError(
+            f"Insufficient closed market history: 5m={len(candles)}, 1m={len(candles_1m)}"
+        )
+    persisted_5m = await _persist_new_market_candles(client, symbol, candles, "5m")
+    persisted_1m = await _persist_new_market_candles(client, symbol, candles_1m, "1m")
     latest = candles[-1]
     candle_open_ms = int(latest["date"])
     inserted: list[dict[str, Any]] = []
     for horizon in HORIZONS:
         forecast = forecast_fp_live(
             candles, symbol=symbol, horizon_min=float(horizon),
+            candles_1m=candles_1m[-90:],
             include_curve=False, include_first_passage=False,
         )
         if not forecast.get("ok"):
@@ -205,6 +244,7 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
     return {
         "ok": True, "symbol": symbol.upper(), "horizons": list(HORIZONS),
         "created": len(inserted), "labeled": labeled,
+        "persisted5m": persisted_5m, "persisted1m": persisted_1m,
         "candleOpenAt": _iso(candle_open_ms),
         "note": "Memory records are append-only; outcomes are labeled only after target candles close.",
     }
