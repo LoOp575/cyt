@@ -119,3 +119,15 @@ def test_optimizer_rejects_candidates_with_different_replay_origins():
     result = search_candidates(replay, min_samples=100)
     assert result["ok"]
     assert all(c["parameter"] != "drift_scale" for c in result["candidates"])
+
+
+
+def test_memory_forecast_minute_context_is_asof_5m_origin():
+    from backend.adaptive_intelligence.memory_store import _one_minute_asof
+
+    candles = [{"date": i * 60_000, "close": 100 + i} for i in range(100)]
+    # 5m candle closes at minute 50. The 10:50-10:51 candle is not closed yet.
+    selected = _one_minute_asof(candles, 50 * 60_000)
+    assert selected
+    assert selected[-1]["date"] == 49 * 60_000
+    assert all(c["date"] + 60_000 <= 50 * 60_000 for c in selected)
