@@ -88,3 +88,47 @@ async def store_candidate(client: httpx.AsyncClient, payload: dict[str, Any]) ->
         )
     body = response.json() if response.content else []
     return body[0] if isinstance(body, list) and body else row
+
+
+
+async def approve_candidate(client: httpx.AsyncClient, calibration_id: str) -> dict[str, Any]:
+    """Atomically replace the active calibration after explicit admin approval."""
+    if not is_configured():
+        raise RuntimeError("Supabase calibration registry is not configured.")
+    base = os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1/" + TABLE
+    response = await client.get(
+        base,
+        params={
+            "select": "*", "calibration_id": f"eq.{calibration_id}",
+            "status": "eq.candidate", "active": "eq.false", "limit": "1",
+        },
+        headers=_headers(), timeout=15,
+    )
+    if response.status_code >= 400:
+        raise RuntimeError(f"Candidate lookup HTTP {response.status_code}: {response.text[:250]}")
+    rows = response.json()
+    if not rows:
+        raise ValueError("Inactive candidate not found; it may already be approved or rejected.")
+    row = rows[0]
+    payload = {
+        "contract_version": row.get("contract_version"),
+        "calibration_id": row.get("calibration_id"),
+        "version": row.get("version"), "status": row.get("status"),
+        "asset": row.get("symbol"), "horizon_min": row.get("horizon_min"),
+        "regime": row.get("regime") or "any",
+        "parameters": row.get("parameters") or {},
+        "checksum": row.get("checksum"),
+    }
+    errors = validate_calibration_contract(payload)
+    if errors:
+        raise ValueError("Candidate contract invalid: " + ", ".join(errors))
+    rpc = await client.post(
+        os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1/rpc/approve_fp_live_calibration",
+        json={"p_calibration_id": calibration_id},
+        headers={**_headers(), "Content-Type": "application/json"},
+        timeout=20,
+    )
+    if rpc.status_code >= 400:
+        raise RuntimeError(f"Candidate approval RPC HTTP {rpc.status_code}: {rpc.text[:250]}")
+    body = rpc.json() if rpc.content else []
+    return body[0] if isinstance(body, list) and body else {"calibration_id": calibration_id, "approved": True}
