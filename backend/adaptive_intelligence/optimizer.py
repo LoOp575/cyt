@@ -22,7 +22,8 @@ def _brier(rows: list[dict[str, float]]) -> float:
 
 def search_candidates(replay: ReplayFn, *,
                       baseline: dict[str, float] | None = None,
-                      min_samples: int = 100) -> dict[str, Any]:
+                      min_samples: int = 100,
+                      tunable_parameters: tuple[str, ...] | None = None) -> dict[str, Any]:
     """Select on earlier replay windows, report untouched chronological holdout.
 
     The replay callback is responsible for strict no-lookahead feature windows.
@@ -57,7 +58,10 @@ def search_candidates(replay: ReplayFn, *,
 
     candidates = []
     # Bounded one-factor-at-a-time search avoids an explosive Cartesian grid.
+    tunable = set(tunable_parameters) if tunable_parameters is not None else set(PARAMETER_BOUNDS)
     for key, (lo, hi) in PARAMETER_BOUNDS.items():
+        if key not in tunable:
+            continue
         center = float(base.get(key, 1.0))
         for factor in (0.90, 1.10):
             value = min(hi, max(lo, center * factor))
@@ -70,13 +74,17 @@ def search_candidates(replay: ReplayFn, *,
                 continue
             train = _brier([rows[i] for i in train_idx])
             hold = _brier([rows[i] for i in hold_idx])
+            # Require a small material improvement on both partitions rather
+            # than promoting candidates that win only by numerical noise.
+            beats_train = train <= baseline_train * 0.995
+            beats_hold = hold <= baseline_hold * 0.995
             candidates.append({
                 "parameter": key, "value": params[key], "parameters": params,
                 "trainBrier": round(train, 8), "holdoutBrier": round(hold, 8),
-                "trainSamples": split, "holdoutSamples": len(hold_idx),
-                "beatsBaselineTrain": train < baseline_train,
-                "beatsBaselineHoldout": hold < baseline_hold,
-                "status": "candidate" if train < baseline_train and hold < baseline_hold else "rejected",
+                "trainSamples": len(train_idx), "holdoutSamples": len(hold_idx),
+                "beatsBaselineTrain": beats_train,
+                "beatsBaselineHoldout": beats_hold,
+                "status": "candidate" if beats_train and beats_hold else "rejected",
             })
     candidates.sort(key=lambda c: (c["status"] != "candidate", c["holdoutBrier"]))
     return {
