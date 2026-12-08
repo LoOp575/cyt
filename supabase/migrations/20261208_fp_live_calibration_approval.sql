@@ -2,7 +2,7 @@
 create or replace function public.approve_fp_live_calibration(p_calibration_id text)
 returns setof public.fp_live_calibration_registry
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare
