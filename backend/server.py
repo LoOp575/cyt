@@ -52,6 +52,7 @@ from backend import (
     fokker_planck,
     fokker_planck_v2,
     fp_live,
+    fp_live_memory_store,
     market_data,
     neuron_core,
     neuron_logistic,
@@ -1468,6 +1469,49 @@ async def fp_v2_intraday_post(symbol: str, req: FpV2IntradayWsRequest):
 # ---------------------------------------------------------------------------
 # Isolated FP Live (5 · 15 · 30 · 60 Min) Multi-Timescale & Order-Book Walls
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# FP Live Adaptive Intelligence memory — service-role Supabase persistence
+# ---------------------------------------------------------------------------
+
+@app.get("/api/fp-live/memory/status")
+async def fp_live_memory_status(symbol: str = Query("BTCUSDT", min_length=3, max_length=20)):
+    if not fp_live_memory_store.is_configured():
+        return {"ok": True, "configured": False, "live": False, "reason": "supabase_not_configured"}
+    try:
+        return await fp_live_memory_store.status(_http_client(), symbol.upper())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FP Live memory unavailable: {exc}")
+
+
+@app.get("/api/fp-live/memory/journal")
+async def fp_live_memory_journal(
+    symbol: str = Query("BTCUSDT", min_length=3, max_length=20),
+    limit: int = Query(50, ge=1, le=200),
+):
+    if not fp_live_memory_store.is_configured():
+        return {"ok": True, "configured": False, "rows": []}
+    try:
+        rows = await fp_live_memory_store.journal(_http_client(), symbol.upper(), limit)
+        return {"ok": True, "configured": True, "rows": rows}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FP Live memory journal unavailable: {exc}")
+
+
+@app.get("/api/fp-live/memory/cron")
+async def fp_live_memory_cron(request: Request):
+    """Authenticated Vercel Cron: capture BTC 5/15/30/60m predictions and mature outcomes."""
+    secret = os.getenv("FP_LIVE_MEMORY_CRON_SECRET") or os.getenv("CRON_SECRET")
+    supplied = request.headers.get("authorization", "")
+    if not secret or not hmac.compare_digest(supplied, f"Bearer {secret}"):
+        raise HTTPException(status_code=401, detail="Unauthorized cron request.")
+    if not fp_live_memory_store.is_configured():
+        raise HTTPException(status_code=503, detail="Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    try:
+        return await fp_live_memory_store.record_cycle(_http_client(), "BTCUSDT")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FP Live memory cycle failed: {exc}")
 
 
 @app.get("/api/fp-live/{symbol}")
