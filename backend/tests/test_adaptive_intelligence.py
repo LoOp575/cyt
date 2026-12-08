@@ -164,3 +164,57 @@ def test_optimizer_rejects_unknown_parameter_names():
         assert "not_a_parameter" in str(exc)
     else:
         raise AssertionError("unknown parameter should be rejected")
+
+
+
+def test_orderbook_asof_never_uses_future_or_stale_snapshot():
+    from backend.adaptive_intelligence.replay import _book_asof
+
+    books = [
+        {
+            "captured_at": "2026-12-08T10:00:00+00:00",
+            "snapshot": {"live": True, "weightedObi": 0.2},
+        },
+        {
+            "captured_at": "2026-12-08T10:05:00+00:00",
+            "snapshot": {"live": True, "weightedObi": 0.7},
+        },
+    ]
+    from datetime import datetime, timezone
+    origin_1003 = int(datetime(2026, 12, 8, 10, 3, tzinfo=timezone.utc).timestamp() * 1000)
+    origin_1006 = int(datetime(2026, 12, 8, 10, 6, tzinfo=timezone.utc).timestamp() * 1000)
+    origin_1020 = int(datetime(2026, 12, 8, 10, 20, tzinfo=timezone.utc).timestamp() * 1000)
+
+    assert _book_asof(books, origin_1003)["weightedObi"] == 0.2
+    assert _book_asof(books, origin_1006)["weightedObi"] == 0.7
+    assert _book_asof(books, origin_1020) is None
+
+
+def test_memory_persists_only_real_live_orderbook(monkeypatch):
+    import asyncio
+    from datetime import datetime, timezone
+    from backend.adaptive_intelligence import memory_store
+
+    calls = []
+
+    async def fake_request(client, method, params=None, payload=None, prefer=None, table=None):
+        calls.append({"method": method, "payload": payload, "table": table})
+        return []
+
+    monkeypatch.setattr(memory_store, "_request", fake_request)
+
+    async def run():
+        captured = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        assert await memory_store._persist_orderbook_snapshot(
+            object(), "BTCUSDT", {"live": False, "source": "seed"}, captured
+        ) == 0
+        assert calls == []
+        assert await memory_store._persist_orderbook_snapshot(
+            object(), "BTCUSDT", {"live": True, "weightedObi": 0.3, "source": "binance"},
+            captured,
+        ) == 1
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    assert calls[0]["table"] == "fp_live_orderbook_observations"
+    assert calls[0]["payload"]["snapshot"]["live"] is True
