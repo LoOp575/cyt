@@ -417,6 +417,12 @@ def test_walk_forward_is_non_overlapping_and_small_sample_does_not_brake():
     assert audit["nonOverlapping"] is True
     assert audit["recommendedBrake"] == 1.0
     assert "fitur candle 5m saja" in audit["auditScope"]
+    assert audit["brierReference"] == 0.25
+    assert math.isclose(
+        audit["brierSkillVsCoinFlip"],
+        1.0 - audit["brier"] / audit["brierReference"],
+        abs_tol=1e-4,
+    )
     assert 0.0 <= audit["p10p90Coverage"] <= 1.0
 
 
