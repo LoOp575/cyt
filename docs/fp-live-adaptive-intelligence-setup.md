@@ -5,6 +5,7 @@ Run the SQL migrations in order:
 1. `supabase/migrations/20261208_fp_live_prediction_memory.sql`
 2. `supabase/migrations/20261208_fp_live_replay_engine.sql`
 3. `supabase/migrations/20261208_fp_live_calibration_approval.sql`
+4. `supabase/migrations/20261209_fp_live_orderbook_memory.sql`
 
 The backend needs these Vercel environment variables:
 
@@ -78,7 +79,7 @@ Run once per horizon (5, 15, 30, 60). Replay requires at least 100 valid, non-ov
 
 The replay endpoint can be computationally expensive. Run it manually at first, not on the five-minute collector schedule.
 
-Replay currently uses persisted closed 1m/5m candles. Historical order-book snapshots are not stored, so `orderbook_weight` is deliberately held at baseline and is not tuned. Live order-book influence remains part of the FP Live forecast, but it is not claimed as historically calibrated by this replay.
+Replay uses persisted closed 1m/5m candles plus timestamped live orderbook snapshots. The collector stores only snapshots returned by the real exchange feed (`live=true`); seed/fallback books are never persisted. Replay selects the newest snapshot captured at or before each forecast origin and rejects snapshots older than 10 minutes. It enables `orderbook_weight` search only when at least 80% of the replay origins have a fresh, causal real snapshot. Otherwise the parameter stays at baseline and the report shows the measured coverage.
 
 
 ## Human approval of a candidate
