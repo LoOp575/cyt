@@ -95,3 +95,20 @@ def test_forecast_accepts_calibration_without_creating_a_second_solver():
     assert calibrated["calibration"]["version"] == "candidate-2"
     assert calibrated["solver"] == baseline["solver"]
     assert calibrated["calibration"]["formula"] == "existing_fp_live_equations"
+
+
+
+def test_calibration_checksum_is_stable_when_validation_metadata_is_added():
+    from backend.adaptive_intelligence.contract import calibration_checksum
+
+    payload = {
+        "contract_version": 1, "calibration_id": "candidate-1",
+        "version": "v1", "status": "candidate", "asset": "BTCUSDT",
+        "horizon_min": 30, "regime": "any",
+        "parameters": dict(DEFAULT_PARAMETERS),
+    }
+    checksum = calibration_checksum(payload)
+    payload["validation"] = {"candidateHoldoutBrier": 0.2, "holdoutSamples": 100}
+    payload["checksum"] = checksum
+    assert calibration_checksum(payload) == checksum
+    assert validate_calibration_contract(payload) == []
