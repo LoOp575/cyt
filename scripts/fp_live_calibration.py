@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.fp_live import forecast_fp_live
+from backend.fp_live import forecast_fp_live, _classify_call
 
 SEEDS = (11, 29, 47, 83, 131, 197)
 SCENARIOS = ("random", "flow_edge", "trend_persist", "mean_revert")
@@ -125,6 +125,10 @@ def audit(scenario: str, seed: int) -> dict[str, Any]:
         fp = fc["firstPassage"]
         records.append({
             "pUp": p_up,
+            "p50": float(quantiles["p50"]),
+            "p10": float(quantiles["p10"]),
+            "p90": float(quantiles["p90"]),
+            "exitPrice": float(exit_price),
             "yUp": y_up,
             "brier": (p_up - y_up) ** 2,
             "call": call,
@@ -166,6 +170,72 @@ def audit(scenario: str, seed: int) -> dict[str, Any]:
     }
 
 
+def _temperature(p: float, temperature: float) -> float:
+    p = min(1.0 - 1e-8, max(1e-8, p))
+    logit = math.log(p / (1.0 - p))
+    z = logit / temperature
+    return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+
+
+def _evaluate(records: list[dict[str, Any]], temperature: float, width_scale: float) -> dict[str, Any]:
+    if not records:
+        return {"samples": 0, "brier": None, "coverage": None, "hitRate": None}
+    briers = []
+    covered = []
+    hits = []
+    active = 0
+    for r in records:
+        p = _temperature(r["pUp"], temperature)
+        briers.append((p - r["yUp"]) ** 2)
+        low = r["p50"] - (r["p50"] - r["p10"]) * width_scale
+        high = r["p50"] + (r["p90"] - r["p50"]) * width_scale
+        covered.append(float(low <= r["exitPrice"] <= high))
+        call = _classify_call(p)["short"]
+        if call != "NETRAL":
+            active += 1
+            if abs(r["yUp"] - 0.5) > 1e-12:
+                hits.append(float((call == "NAIK" and r["yUp"] == 1.0) or (call == "TURUN" and r["yUp"] == 0.0)))
+    return {
+        "samples": len(records),
+        "activeSignals": active,
+        "brier": round(statistics.mean(briers), 5),
+        "brierSkillVsCoinFlip": round(1.0 - statistics.mean(briers) / 0.25, 5),
+        "coverage": round(statistics.mean(covered), 5),
+        "hitRate": round(statistics.mean(hits), 5) if hits else None,
+    }
+
+
+def calibration_experiment(results: list[dict[str, Any]]) -> dict[str, Any]:
+    # Fit only on the first three seeds; the remaining seeds are untouched holdout.
+    train_seeds = set(SEEDS[:3])
+    train = [r for r in results if r["seed"] in train_seeds]
+    holdout = [r for r in results if r["seed"] not in train_seeds]
+    temp_grid = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.70, 2.00]
+    width_grid = [1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.80, 2.00]
+    best_temp = min(temp_grid, key=lambda t: _evaluate(train, t, 1.0)["brier"])
+    # Select the smallest widening that reaches at least 80% train coverage.
+    best_width = next((w for w in width_grid if _evaluate(train, 1.0, w)["coverage"] >= 0.80), width_grid[-1])
+    return {
+        "method": "single global temperature and symmetric quantile-width scaling",
+        "fitSeeds": sorted(train_seeds),
+        "holdoutSeeds": sorted(set(SEEDS) - train_seeds),
+        "selectedTemperature": best_temp,
+        "selectedWidthScale": best_width,
+        "trainBaseline": _evaluate(train, 1.0, 1.0),
+        "trainCandidate": _evaluate(train, best_temp, best_width),
+        "holdoutBaseline": _evaluate(holdout, 1.0, 1.0),
+        "holdoutCandidate": _evaluate(holdout, best_temp, best_width),
+        "perScenarioHoldout": {
+            scenario: {
+                "baseline": _evaluate([r for r in holdout if r["scenario"] == scenario], 1.0, 1.0),
+                "candidate": _evaluate([r for r in holdout if r["scenario"] == scenario], best_temp, best_width),
+            }
+            for scenario in SCENARIOS
+        },
+        "warning": "Exploratory synthetic-only candidate. Do not deploy unless held-out Brier and coverage improve without unacceptable scenario regressions.",
+    }
+
+
 def main() -> None:
     results = [audit(s, seed) for s in SCENARIOS for seed in SEEDS]
     summary: dict[str, Any] = {}
@@ -190,6 +260,7 @@ def main() -> None:
             "No parameter tuning is performed by this script.",
         ],
         "scenarioSummary": summary,
+        "calibrationExperiment": calibration_experiment(results),
         "runs": results,
     }, indent=2))
 
