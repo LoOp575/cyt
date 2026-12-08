@@ -1685,7 +1685,7 @@ async def build_fp_live_bundle(
 
     # Fetch 5m klines, 1m klines, and (for altcoins) BTC leader flow concurrently
     tasks: list[Any] = [
-        fp_v2.fetch_intraday_5m_klines(client, sym, limit=240, prefer_seed=prefer_seed),
+        fp_v2.fetch_intraday_5m_klines(client, sym, limit=500, prefer_seed=prefer_seed),
         fetch_1m_klines(client, sym, limit=90, prefer_seed=prefer_seed),
     ]
     need_btc = sym != "BTCUSDT"
