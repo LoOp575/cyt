@@ -125,7 +125,7 @@ def audit(scenario: str, seed: int) -> dict[str, Any]:
         fp = fc["firstPassage"]
         records.append({
             "pUp": p_up,
-            "p50": float(quantiles["p50"]),
+            "p50": float(quantiles["median"]),
             "p10": float(quantiles["p10"]),
             "p90": float(quantiles["p90"]),
             "exitPrice": float(exit_price),
