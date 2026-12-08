@@ -118,6 +118,7 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
     params = dict(parameters or DEFAULT_PARAMETERS)
     contract = _calibration_payload(symbol, h, params)
     one_by_open = {int(c["date"]): c for c in candles_1m}
+    one_opens = [int(c["date"]) for c in candles_1m]
     step = h // 5
     rows: list[dict[str, float]] = []
     start = 52
