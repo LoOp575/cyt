@@ -37,11 +37,5 @@ jobs:
       - name: Run FP Live regression tests
         run: python -m pytest backend/tests/test_fp_live.py -q
 
-      - name: Run FP Live simulation when available
-        shell: bash
-        run: |
-          if [ -f "fp_live_sim.py" ]; then
-            REPO=. python3 fp_live_sim.py
-          else
-            echo "::warning::fp_live_sim.py is not present at repository root; simulation baseline cannot be collected by this workflow."
-          fi
+      - name: Run FP Live synthetic calibration audit
+        run: python scripts/fp_live_calibration.py
