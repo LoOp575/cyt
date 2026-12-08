@@ -4,12 +4,14 @@ Run the SQL migrations in order:
 
 1. `supabase/migrations/20261208_fp_live_prediction_memory.sql`
 2. `supabase/migrations/20261208_fp_live_replay_engine.sql`
+3. `supabase/migrations/20261208_fp_live_calibration_approval.sql`
 
 The backend needs these Vercel environment variables:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `FP_LIVE_MEMORY_CRON_SECRET` (a long random secret)
+- `FP_LIVE_CALIBRATION_ADMIN_SECRET` (a separate long random secret used only for human approval)
 
 Do not expose the service-role key or cron secret to browser code.
 
@@ -73,3 +75,18 @@ curl -H "Authorization: Bearer $FP_LIVE_MEMORY_CRON_SECRET" \
 Run once per horizon (5, 15, 30, 60). Replay requires at least 100 valid, non-overlapping historical windows by default. It writes only a candidate. A candidate remains inactive until a human reviews and approves it in the registry.
 
 The replay endpoint can be computationally expensive. Run it manually at first, not on the five-minute collector schedule.
+
+
+## Human approval of a candidate
+
+Review the candidate row in `fp_live_calibration_registry` first. Check its symbol, horizon, parameter values, checksum, train/holdout Brier scores, sample counts, and whether the improvement is economically meaningful. The replay endpoint does not activate it.
+
+Only after review, call the admin-only approval endpoint with the separate Vercel secret:
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $FP_LIVE_CALIBRATION_ADMIN_SECRET" \
+  "https://cyt-theta.vercel.app/api/fp-live/memory/approve/CANDIDATE_ID"
+```
+
+Approval uses a database transaction: it deactivates the previous active calibration for that symbol/horizon and activates the selected candidate atomically. FP Live reads only approved active rows. Never use the memory cron secret as the admin approval secret.
