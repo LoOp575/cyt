@@ -15,7 +15,7 @@ The backend needs these Vercel environment variables:
 - `FP_LIVE_CALIBRATION_ADMIN_SECRET` (a third, separate long random secret for manual approval)
 
 
-Do not expose the service-role key or cron secret to browser code.
+Do not expose any of these secrets to browser code. Keep the service-role key, memory cron secret, replay secret, and admin approval secret only in trusted server-side configuration.
 
 ## Enable five-minute memory collection
 
