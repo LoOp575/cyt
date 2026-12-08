@@ -1500,7 +1500,7 @@ async def fp_live_memory_journal(
         raise HTTPException(status_code=503, detail=f"FP Live memory journal unavailable: {exc}")
 
 
-@app.get("/api/fp-live/memory/calibrate")
+@app.post("/api/fp-live/memory/calibrate")
 async def fp_live_memory_calibrate(
     request: Request,
     symbol: str = Query("BTCUSDT", min_length=5, max_length=20),
