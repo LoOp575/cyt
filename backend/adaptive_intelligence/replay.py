@@ -17,9 +17,12 @@ from .contract import DEFAULT_PARAMETERS, calibration_checksum
 from .optimizer import search_candidates
 
 TABLE = "fp_live_market_observations"
+ORDERBOOK_TABLE = "fp_live_orderbook_observations"
 PAGE_SIZE = 1000
 MAX_5M_ROWS = 5000
 MAX_1M_ROWS = 30000
+MAX_ORDERBOOK_ROWS = 5000
+MAX_ORDERBOOK_AGE_MS = 10 * 60_000
 BAR_MS = 60_000
 
 
@@ -69,6 +72,59 @@ async def _load_interval(client: httpx.AsyncClient, symbol: str, interval: str,
     return rows[-max_rows:]
 
 
+
+async def _load_orderbooks(client: httpx.AsyncClient, symbol: str,
+                           max_rows: int = MAX_ORDERBOOK_ROWS) -> list[dict[str, Any]]:
+    """Load timestamped real orderbook snapshots in chronological order."""
+    rows: list[dict[str, Any]] = []
+    for offset in range(0, max_rows, PAGE_SIZE):
+        end = min(offset + PAGE_SIZE - 1, max_rows - 1)
+        response = await client.get(
+            _base().rsplit("/", 1)[0] + "/" + ORDERBOOK_TABLE,
+            params={
+                "select": "captured_at,snapshot,source",
+                "symbol": f"eq.{symbol.upper()}",
+                "order": "captured_at.asc", "limit": str(PAGE_SIZE),
+            },
+            headers={**_headers(), "Range": f"{offset}-{end}"}, timeout=25,
+        )
+        if response.status_code >= 400:
+            if response.status_code == 404:
+                return []
+            raise RuntimeError(f"Replay orderbook: Supabase HTTP {response.status_code}: {response.text[:250]}")
+        page = response.json()
+        if not isinstance(page, list) or not page:
+            break
+        rows.extend(page)
+        if len(page) < PAGE_SIZE:
+            break
+    return rows[-max_rows:]
+
+
+def _book_asof(orderbooks: list[dict[str, Any]], origin_ms: int,
+               max_age_ms: int = MAX_ORDERBOOK_AGE_MS) -> dict[str, Any] | None:
+    """Return newest live snapshot at/before origin, rejecting future or stale data."""
+    if not orderbooks:
+        return None
+    times = [
+        _timestamp_ms(row["captured_at"])
+        for row in orderbooks
+        if row.get("captured_at")
+    ]
+    valid_rows = [row for row in orderbooks if row.get("captured_at")]
+    index = bisect_right(times, int(origin_ms)) - 1
+    if index < 0:
+        return None
+    row = valid_rows[index]
+    captured_ms = times[index]
+    if int(origin_ms) - captured_ms > int(max_age_ms):
+        return None
+    snapshot = row.get("snapshot")
+    if not isinstance(snapshot, dict) or snapshot.get("live") is not True:
+        return None
+    return snapshot
+
+
 def _candles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for row in rows:
@@ -110,6 +166,7 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
                       candles_1m: list[dict[str, Any]], *,
                       symbol: str, horizon_min: int,
                       parameters: dict[str, float] | None = None,
+                      orderbooks: list[dict[str, Any]] | None = None,
                       max_windows: int = 180) -> list[dict[str, float]]:
     """Build non-overlapping, strictly causal forecast/label pairs."""
     h = int(horizon_min)
@@ -119,6 +176,7 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
     contract = _calibration_payload(symbol, h, params)
     one_by_open = {int(c["date"]): c for c in candles_1m}
     one_opens = [int(c["date"]) for c in candles_1m]
+    books = sorted((orderbooks or []), key=lambda row: row.get("captured_at", ""))
     step = h // 5
     rows: list[dict[str, float]] = []
     start = 52
@@ -156,9 +214,10 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
         target = one_by_open.get(target_open)
         if target is None:
             continue
+        book = _book_asof(books, origin_ms)
         forecast = forecast_fp_live(
             history5, symbol=symbol.upper(), horizon_min=float(h),
-            candles_1m=tail1, book=None, btc_context=None,
+            candles_1m=tail1, book=book, btc_context=None,
             include_curve=False, include_first_passage=False,
             calibration=contract,
         )
@@ -175,6 +234,7 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
             "actual_up": 1.0 if actual_price > reference else 0.0,
             "origin_ms": float(origin_ms),
             "target_ms": float(origin_ms + h * BAR_MS),
+            "book_available": bool(book),
         })
     return rows
 
@@ -189,34 +249,44 @@ async def run_calibration_replay(client: httpx.AsyncClient, *,
         raise ValueError("Only a valid USDT symbol is accepted")
     if int(horizon_min) not in (5, 15, 30, 60):
         raise ValueError("horizon_min must be one of 5, 15, 30, 60")
-    raw5, raw1 = await __import__("asyncio").gather(
+    raw5, raw1, orderbooks = await __import__("asyncio").gather(
         _load_interval(client, sym, "5m", MAX_5M_ROWS),
         _load_interval(client, sym, "1m", MAX_1M_ROWS),
+        _load_orderbooks(client, sym),
     )
     candles5, candles1 = _candles(raw5), _candles(raw1)
     if len(candles5) < 52 or len(candles1) < 60:
         return {
             "ok": False, "reason": "insufficient_market_history",
             "stored5m": len(candles5), "stored1m": len(candles1),
+        "storedOrderbookSnapshots": len(orderbooks),
+        "orderbookReplayCoverage": round(book_coverage, 4),
+        "orderbookWeightTunable": book_coverage >= 0.80,
             "required5m": 52, "required1m": 60,
         }
 
     def replay(parameters: dict[str, float]) -> list[dict[str, float]]:
         return build_replay_rows(
             candles5, candles1, symbol=sym, horizon_min=int(horizon_min),
-            parameters=parameters,
+            parameters=parameters, orderbooks=orderbooks,
         )
 
-    # Six candle-derived parameters are replayable from persisted 1m/5m inputs.
-    # orderbook_weight is intentionally excluded until timestamped historical
-    # depth snapshots are persisted and replayed at each forecast origin.
-    # One-factor-at-a-time search stays bounded for a serverless manual job.
+    baseline_rows = replay(DEFAULT_PARAMETERS)
+    book_coverage = (
+        sum(bool(row.get("book_available")) for row in baseline_rows) / len(baseline_rows)
+        if baseline_rows else 0.0
+    )
+    tunable = (
+        "drift_scale", "diffusion_scale", "cvd_fast_weight",
+        "cvd_medium_weight", "structure_weight", "mean_reversion_scale",
+    )
+    if book_coverage >= 0.80:
+        tunable = (*tunable, "orderbook_weight")
+    # The orderbook parameter is searched only when >=80% of identical replay
+    # origins have a fresh, causal, real snapshot. Missing books are never seeded.
     result = search_candidates(
         replay, baseline=DEFAULT_PARAMETERS, min_samples=int(min_samples),
-        tunable_parameters=(
-            "drift_scale", "diffusion_scale", "cvd_fast_weight",
-            "cvd_medium_weight", "structure_weight", "mean_reversion_scale",
-        ),
+        tunable_parameters=tunable,
     )
     result.update({
         "symbol": sym, "horizonMin": int(horizon_min),
