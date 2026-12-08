@@ -406,3 +406,27 @@ def test_seed_orderbook_is_ignored_by_forecast():
     assert orderbook_component["score"] == 0.0
     assert with_seed["signals"]["spoofFiltered"] is False
 
+
+def test_walk_forward_is_non_overlapping_and_small_sample_does_not_brake():
+    candles = _make_random_walk_5m(n=120, seed=20261208)
+    audit = fp_live.backtest_fp_live(candles, horizon_min=30)
+    assert audit["ok"] is True
+    assert audit["totalSamples"] < 30
+    assert audit["activeCount"] < 30
+    assert audit["sampleStepBars"] == 6
+    assert audit["nonOverlapping"] is True
+    assert audit["recommendedBrake"] == 1.0
+    assert "fitur candle 5m saja" in audit["auditScope"]
+    assert 0.0 <= audit["p10p90Coverage"] <= 1.0
+
+
+def test_narrative_explains_scorecard_is_not_the_final_call():
+    b1, b5 = _make_1m_and_5m(450, ret_per_1m=0.00018, buy_share=0.72)
+    fc = fp_live.forecast_fp_live(
+        b5, symbol="BTCUSDT", horizon_min=30, candles_1m=b1
+    )
+    assert fc["ok"] is True
+    note = fc["narrative"]["scorecardNote"]
+    assert "bukan jumlah sinyal scorecard" in note
+    assert "pUp/pDown" in note
+
