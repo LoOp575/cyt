@@ -76,7 +76,9 @@ curl -X POST -H "Authorization: Bearer $FP_LIVE_CALIBRATION_SECRET" \
 
 Run once per horizon (5, 15, 30, 60). Replay requires at least 100 valid, non-overlapping historical windows by default. It writes only a candidate. A candidate remains inactive until a human reviews and approves it in the registry.
 
-The replay endpoint can be computationally expensive. Run it manually at first, not on the five-minute collector schedule.\n\nReplay currently uses persisted closed 1m/5m candles. Historical order-book snapshots are not stored, so `orderbook_weight` is deliberately held at baseline and is not tuned. Live order-book influence remains part of the FP Live forecast, but it is not claimed as historically calibrated by this replay.
+The replay endpoint can be computationally expensive. Run it manually at first, not on the five-minute collector schedule.
+
+Replay currently uses persisted closed 1m/5m candles. Historical order-book snapshots are not stored, so `orderbook_weight` is deliberately held at baseline and is not tuned. Live order-book influence remains part of the FP Live forecast, but it is not claimed as historically calibrated by this replay.
 
 
 ## Human approval of a candidate
