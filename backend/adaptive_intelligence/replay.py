@@ -110,7 +110,7 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
                       candles_1m: list[dict[str, Any]], *,
                       symbol: str, horizon_min: int,
                       parameters: dict[str, float] | None = None,
-                      max_windows: int = 1800) -> list[dict[str, float]]:
+                      max_windows: int = 180) -> list[dict[str, float]]:
     """Build non-overlapping, strictly causal forecast/label pairs."""
     h = int(horizon_min)
     if h not in (5, 15, 30, 60):
@@ -128,7 +128,14 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
         indices = indices[-max_windows:]
 
     for index in indices:
-        history5 = candles_5m[:index + 1]
+        history5 = candles_5m[max(0, index - 499):index + 1]
+        # Require a contiguous 5m feature window; a missing bar must not be
+        # silently interpreted as a normal five-minute interval.
+        if len(history5) < 52 or any(
+            int(history5[j]["date"]) - int(history5[j - 1]["date"]) != 5 * BAR_MS
+            for j in range(max(1, len(history5) - 52), len(history5))
+        ):
+            continue
         origin_ms = int(history5[-1]["date"]) + 5 * BAR_MS
         # Binary-search the last fully closed 1m candle; do not scan the full
         # observation history for every replay origin/candidate.
@@ -138,7 +145,12 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
             continue
         # Reject stale or discontinuous one-minute context. No synthetic 1m bars.
         tail1 = history1[-60:]
-        if len(tail1) < 20 or origin_ms - (int(tail1[-1]["date"]) + BAR_MS) > BAR_MS:
+        if len(tail1) < 60 or origin_ms - (int(tail1[-1]["date"]) + BAR_MS) > BAR_MS:
+            continue
+        if any(
+            int(tail1[j]["date"]) - int(tail1[j - 1]["date"]) != BAR_MS
+            for j in range(1, len(tail1))
+        ):
             continue
         target_open = origin_ms + h * BAR_MS - BAR_MS
         target = one_by_open.get(target_open)
@@ -197,11 +209,11 @@ async def run_calibration_replay(client: httpx.AsyncClient, *,
 
     # Historical memory currently stores candles, not historical order books.
     # Do not tune orderbook_weight against a replay where book input is absent.
+    # A bounded 180-window replay keeps the manual serverless job finite.
     result = search_candidates(
         replay, baseline=DEFAULT_PARAMETERS, min_samples=int(min_samples),
         tunable_parameters=(
             "drift_scale", "diffusion_scale", "cvd_fast_weight",
-            "cvd_medium_weight", "structure_weight", "mean_reversion_scale",
         ),
     )
     result.update({
