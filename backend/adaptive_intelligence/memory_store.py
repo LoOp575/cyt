@@ -298,6 +298,7 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
         "ok": True, "symbol": symbol.upper(), "horizons": list(HORIZONS),
         "created": len(inserted), "labeled": labeled,
         "persisted5m": persisted_5m, "persisted1m": persisted_1m,
+        "persistedOrderbook": orderbook_saved,
         "candleOpenAt": _iso(candle_open_ms),
         "note": "Memory records are append-only; outcomes are labeled only after target candles close.",
     }
