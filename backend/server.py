@@ -52,7 +52,6 @@ from backend import (
     fokker_planck,
     fokker_planck_v2,
     fp_live,
-    fp_live_memory_store,
     market_data,
     neuron_core,
     neuron_logistic,
@@ -63,6 +62,7 @@ from backend import (
     weight_lab,
 )
 from backend.market_data import screen_cache
+from backend.adaptive_intelligence import memory_store as fp_live_memory_store
 from backend.screening import VERDICT_META, compute_features, enrich_with_ticker
 from backend.neuron_core import Neuron, build_dendrites
 from backend.neuron_memory import NeuronMemory
