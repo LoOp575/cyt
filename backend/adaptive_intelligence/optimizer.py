@@ -35,8 +35,23 @@ def search_candidates(replay: ReplayFn, *,
         return {"ok": False, "reason": "insufficient_samples",
                 "samples": len(base_rows), "required": min_samples}
     split = max(1, min(len(base_rows) - 1, int(len(base_rows) * 0.70)))
-    train_idx = list(range(split))
     hold_idx = list(range(split, len(base_rows)))
+    # Purge training labels whose outcome window reaches into the holdout era.
+    # Replay rows carry origin_ms/target_ms; generic unit fixtures may omit them.
+    if "origin_ms" in base_rows[split] and "target_ms" in base_rows[0]:
+        holdout_start = float(base_rows[split]["origin_ms"])
+        train_idx = [
+            i for i in range(split)
+            if float(base_rows[i].get("target_ms", 0.0)) <= holdout_start
+        ]
+    else:
+        train_idx = list(range(split))
+    if len(train_idx) < max(30, min_samples // 2) or len(hold_idx) < 20:
+        return {
+            "ok": False, "reason": "insufficient_purged_train_or_holdout",
+            "samples": len(base_rows), "trainSamples": len(train_idx),
+            "holdoutSamples": len(hold_idx),
+        }
     baseline_train = _brier([base_rows[i] for i in train_idx])
     baseline_hold = _brier([base_rows[i] for i in hold_idx])
 
