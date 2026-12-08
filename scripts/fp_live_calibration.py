@@ -124,6 +124,8 @@ def audit(scenario: str, seed: int) -> dict[str, Any]:
         quantiles = fc["stats"]["priceQuantiles"]
         fp = fc["firstPassage"]
         records.append({
+            "scenario": scenario,
+            "seed": seed,
             "pUp": p_up,
             "p50": float(quantiles["median"]),
             "p10": float(quantiles["p10"]),
@@ -167,6 +169,7 @@ def audit(scenario: str, seed: int) -> dict[str, Any]:
         "meanPHitTargetFirst": round(statistics.mean(r["pHitTargetFirst"] for r in records), 4) if records else None,
         "meanPHitStopFirst": round(statistics.mean(r["pHitStopFirst"] for r in records), 4) if records else None,
         "calibrationBins": bins,
+        "records": records,
     }
 
 
@@ -208,8 +211,9 @@ def _evaluate(records: list[dict[str, Any]], temperature: float, width_scale: fl
 def calibration_experiment(results: list[dict[str, Any]]) -> dict[str, Any]:
     # Fit only on the first three seeds; the remaining seeds are untouched holdout.
     train_seeds = set(SEEDS[:3])
-    train = [r for r in results if r["seed"] in train_seeds]
-    holdout = [r for r in results if r["seed"] not in train_seeds]
+    samples = [sample for run in results for sample in run["records"]]
+    train = [r for r in samples if r["seed"] in train_seeds]
+    holdout = [r for r in samples if r["seed"] not in train_seeds]
     temp_grid = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.70, 2.00]
     width_grid = [1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.80, 2.00]
     best_temp = min(temp_grid, key=lambda t: _evaluate(train, t, 1.0)["brier"])
@@ -261,7 +265,7 @@ def main() -> None:
         ],
         "scenarioSummary": summary,
         "calibrationExperiment": calibration_experiment(results),
-        "runs": results,
+        "runs": [{k: v for k, v in run.items() if k != "records"} for run in results],
     }, indent=2))
 
 
