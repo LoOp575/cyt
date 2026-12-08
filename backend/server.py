@@ -63,6 +63,7 @@ from backend import (
 )
 from backend.market_data import screen_cache
 from backend.adaptive_intelligence import memory_store as fp_live_memory_store
+from backend.adaptive_intelligence import registry as fp_live_registry
 from backend.screening import VERDICT_META, compute_features, enrich_with_ticker
 from backend.neuron_core import Neuron, build_dendrites
 from backend.neuron_memory import NeuronMemory
@@ -1524,19 +1525,24 @@ async def fp_live_get(
     """Upgraded FP Live 5–60m forecast: 1m+5m CVD, VR filter, absorbing PDE, walls & narrative."""
     sym = _clean_intraday_sym(symbol)
     pref = source if source != "auto" else _preferred_source()
+    client = _http_client()
+    calibration = await fp_live_registry.load_active_calibration(
+        client, symbol=sym, horizon_min=horizonMin
+    )
+    cal_version = (calibration or {}).get("version", "baseline")
     band_key = f"{targetBand:.5f}" if targetBand is not None else "auto"
-    cache_key = f"fplive:{sym}:{horizonMin}:{band_key}:{pref or 'auto'}"
+    cache_key = f"fplive:{sym}:{horizonMin}:{band_key}:{pref or 'auto'}:{cal_version}"
     cached = fp_live.FP_LIVE_CACHE.get(cache_key)
     if cached is not None:
         return {**cached, "cached": True}
 
-    client = _http_client()
     res = await fp_live.build_fp_live_bundle(
         client,
         sym,
         horizon_min=horizonMin,
         target_band=targetBand,
         prefer_seed=(pref == "seed"),
+        calibration=calibration,
     )
     if not res.get("ok"):
         raise HTTPException(status_code=404, detail=res.get("reason", "Data FP Live tidak cukup."))
@@ -1551,12 +1557,16 @@ async def fp_live_post(symbol: str, req: FpV2IntradayWsRequest):
     sym = _clean_intraday_sym(symbol)
     pref = req.source if req.source != "auto" else _preferred_source()
     client = _http_client()
+    calibration = await fp_live_registry.load_active_calibration(
+        client, symbol=sym, horizon_min=req.horizonMin
+    )
     res = await fp_live.build_fp_live_bundle(
         client,
         sym,
         horizon_min=req.horizonMin,
         target_band=req.targetBand,
         prefer_seed=(pref == "seed"),
+        calibration=calibration,
         ws_override={
             "tfi": req.tfi,
             "obi": req.obi,
