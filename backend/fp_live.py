@@ -43,6 +43,7 @@ import httpx
 from backend import fokker_planck as fp_v1
 from backend import fokker_planck_v2 as fp_v2
 from backend import market_data
+from backend.adaptive_intelligence import resolve_fp_live_calibration
 
 EPS = 1e-12
 MIN_5M_BARS = 52
@@ -871,6 +872,7 @@ def forecast_fp_live(
     include_curve: bool = True,
     include_first_passage: bool = True,
     n_grid: int = 191,
+    calibration: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Run upgraded multi-timescale FP Live forecast for any horizon in [5, 120] minutes."""
     rows5 = fp_v1._sanitize_candles(candles_5m)
@@ -887,6 +889,9 @@ def forecast_fp_live(
 
     h_min = clamp(_f(horizon_min, 30.0), 5.0, 120.0)
     h_int = int(round(h_min))
+    cal_params, cal_meta = resolve_fp_live_calibration(
+        calibration, symbol=symbol, horizon_min=h_int
+    )
 
     # Current spot price preference: live book mid -> 1m latest close -> 5m latest close
     price_now = float(rows5[-1]["close"])
@@ -1062,9 +1067,9 @@ def forecast_fp_live(
         1.0 - 0.60 * abs_idx
     ) * part_w
 
-    mu_fast = clamp(0.14 * cvd_fast_sig * momentum_mult, -0.18, 0.18) * sigma_1m
-    mu_cvd = clamp((0.68 * cvd_med_sig * momentum_mult + abs_rebound), -0.25, 0.25) * sigma_1m
-    mu_struct = clamp(0.08 * trend_z * overext_damp * momentum_mult, -0.14, 0.14) * sigma_1m
+    mu_fast = clamp(0.14 * cvd_fast_sig * momentum_mult, -0.18, 0.18) * sigma_1m * cal_params["cvd_fast_weight"]
+    mu_cvd = clamp((0.68 * cvd_med_sig * momentum_mult + abs_rebound), -0.25, 0.25) * sigma_1m * cal_params["cvd_medium_weight"]
+    mu_struct = clamp(0.08 * trend_z * overext_damp * momentum_mult, -0.14, 0.14) * sigma_1m * cal_params["structure_weight"]
 
     # Order-book live drift + close wall overhead/floor effect
     mu_ob = 0.0
@@ -1093,7 +1098,7 @@ def forecast_fp_live(
                 + 0.08 * ob_obi * (1.0 - 0.70 * ob_spoof)
                 + 0.07 * wall_bias
             )
-            mu_ob = clamp(ob_raw, -0.22, 0.22) * sigma_1m
+            mu_ob = clamp(ob_raw, -0.22, 0.22) * sigma_1m * cal_params["orderbook_weight"]
 
     # Optional BTC leader guard for altcoins
     btc_guard: Optional[dict[str, Any]] = None
@@ -1124,10 +1129,11 @@ def forecast_fp_live(
 
     # Combine adaptive walk-forward reliability damping + BTC leader guard
     cal_mult = clamp(wf_brake_factor, 0.50, 1.0) * btc_damp
-    mu_ob *= cal_mult
-    mu_fast *= cal_mult
-    mu_cvd *= cal_mult
-    mu_struct *= cal_mult
+    mu_ob *= cal_mult * cal_params["drift_scale"]
+    mu_fast *= cal_mult * cal_params["drift_scale"]
+    mu_cvd *= cal_mult * cal_params["drift_scale"]
+    mu_struct *= cal_mult * cal_params["drift_scale"]
+    kappa *= cal_params["mean_reversion_scale"]
 
     tau_fast = 8.0
     tau_cvd = 24.0
@@ -1146,7 +1152,7 @@ def forecast_fp_live(
     def diff_pde(x: float, t: float) -> float:
         d_t = var1_slow + (var1_fast - var1_slow) * math.exp(-t / tau_vol)
         u = x / scale_x
-        return max(d_t, 1e-12) * (1.0 + down_asym * max(0.0, -u) + tail_eta * min(u * u, 16.0))
+        return max(d_t, 1e-12) * cal_params["diffusion_scale"] * (1.0 + down_asym * max(0.0, -u) + tail_eta * min(u * u, 16.0))
 
     drift_reach = (
         abs(mu_ob) * min(h_min, tau_ob)
@@ -1367,6 +1373,8 @@ def forecast_fp_live(
 
     out: dict[str, Any] = {
         "ok": True,
+        "solver": "existing_fp_live_equations",
+        "calibration": {**cal_meta, "parameters": cal_params, "formula": "existing_fp_live_equations"},
         "horizonMin": h_int,
         "price": round(price_now, 8),
         "fairPrice": round(eq_price, 8),
@@ -1679,6 +1687,7 @@ async def build_fp_live_bundle(
     target_band: Optional[float] = None,
     prefer_seed: bool = False,
     ws_override: Optional[dict[str, Any]] = None,
+    calibration: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Assemble full FP Live payload: 5/15/30/60m forecasts + walls + narrative + audit."""
     sym = symbol.upper().strip()
@@ -1789,6 +1798,7 @@ async def build_fp_live_bundle(
         drop_unclosed_last=drop_last,
         include_curve=True,
         include_first_passage=True,
+        calibration=calibration,
     )
     if not primary.get("ok"):
         return primary
@@ -1812,6 +1822,7 @@ async def build_fp_live_bundle(
                 include_curve=False,
                 include_first_passage=True,
                 n_grid=131,
+                calibration=calibration,
             )
         )
         if sub.get("ok"):
