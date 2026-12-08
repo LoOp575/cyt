@@ -72,6 +72,7 @@ async def store_candidate(client: httpx.AsyncClient, payload: dict[str, Any]) ->
         "regime": payload.get("regime") or "any",
         "parameters": payload["parameters"],
         "checksum": payload["checksum"],
+        "validation": payload.get("validation") or {},
         "status": "candidate",
         "active": False,
         "approved_at": None,
