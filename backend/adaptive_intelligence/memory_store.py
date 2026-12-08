@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 TABLE = "fp_live_prediction_memory"
+MARKET_TABLE = "fp_live_market_observations"
 HORIZONS = (5, 15, 30, 60)
 BAR_MS = 300_000
 SYMBOL = "BTCUSDT"
@@ -36,16 +37,16 @@ def _base() -> str:
     return os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1"
 
 
-async def _request(client: httpx.AsyncClient, method: str, params=None, payload=None, prefer=None):
+async def _request(client: httpx.AsyncClient, method: str, params=None, payload=None, prefer=None, table: str = TABLE):
     headers = _headers()
     if prefer:
         headers["Prefer"] = prefer
     response = await client.request(
-        method, f"{_base()}/{TABLE}", params=params, json=payload,
+        method, f"{_base()}/{table}", params=params, json=payload,
         headers=headers, timeout=20,
     )
     if response.status_code >= 400:
-        raise RuntimeError(f"Supabase {TABLE}: HTTP {response.status_code} {response.text[:300]}")
+        raise RuntimeError(f"Supabase {table}: HTTP {response.status_code} {response.text[:300]}")
     if not response.content:
         return []
     body = response.json()
@@ -127,6 +128,34 @@ async def label_matured(client: httpx.AsyncClient, symbol: str = SYMBOL) -> int:
     return labeled
 
 
+async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
+                                      candles: list[dict[str, Any]]) -> int:
+    latest = await _request(client, "GET", {
+        "select": "candle_open_at", "symbol": f"eq.{symbol.upper()}",
+        "interval": "eq.5m", "order": "candle_open_at.desc", "limit": "1",
+    }, table=MARKET_TABLE)
+    last_ms = -1
+    if latest:
+        last_ms = int(datetime.fromisoformat(
+            latest[0]["candle_open_at"].replace("Z", "+00:00")
+        ).timestamp() * 1000)
+    fresh = [c for c in candles if int(c["date"]) > last_ms]
+    if not fresh:
+        return 0
+    rows = [{
+        "symbol": symbol.upper(), "interval": "5m",
+        "candle_open_at": _iso(int(c["date"])),
+        "open": float(c["open"]), "high": float(c["high"]),
+        "low": float(c["low"]), "close": float(c["close"]),
+        "volume": float(c["volume"]),
+        "taker_buy_base": float(c.get("takerBuyBase") or 0.0),
+        "source": "binance-spot-5m-closed",
+    } for c in fresh]
+    await _request(client, "POST", payload=rows,
+                   prefer="resolution=ignore-duplicates,return=minimal",
+                   table=MARKET_TABLE)
+    return len(rows)
+
 async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[str, Any]:
     """Capture one closed 5m market snapshot and forecasts at 5/15/30/60m."""
     from backend.fp_live import forecast_fp_live
@@ -134,6 +163,7 @@ async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[
     candles = await _closed_5m_candles(client, symbol)
     if len(candles) < 70:
         raise RuntimeError(f"Insufficient closed 5m candles for memory: {len(candles)}")
+    await _persist_new_market_candles(client, symbol, candles)
     latest = candles[-1]
     candle_open_ms = int(latest["date"])
     inserted: list[dict[str, Any]] = []
