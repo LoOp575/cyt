@@ -194,8 +194,15 @@ async def run_calibration_replay(client: httpx.AsyncClient, *,
             parameters=parameters,
         )
 
-    result = search_candidates(replay, baseline=DEFAULT_PARAMETERS,
-                               min_samples=int(min_samples))
+    # Historical memory currently stores candles, not historical order books.
+    # Do not tune orderbook_weight against a replay where book input is absent.
+    result = search_candidates(
+        replay, baseline=DEFAULT_PARAMETERS, min_samples=int(min_samples),
+        tunable_parameters=(
+            "drift_scale", "diffusion_scale", "cvd_fast_weight",
+            "cvd_medium_weight", "structure_weight", "mean_reversion_scale",
+        ),
+    )
     result.update({
         "symbol": sym, "horizonMin": int(horizon_min),
         "stored5m": len(candles5), "stored1m": len(candles1),
