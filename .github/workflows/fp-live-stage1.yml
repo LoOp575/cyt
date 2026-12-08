@@ -39,4 +39,14 @@ jobs:
         run: python -m pytest backend/tests/test_fp_live.py -q
 
       - name: Run FP Live synthetic calibration audit
-        run: python scripts/fp_live_calibration.py
+        run: |
+          mkdir -p artifacts
+          python scripts/fp_live_calibration.py | tee artifacts/fp_live_calibration.json
+
+      - name: Upload FP Live calibration report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-live-calibration-report
+          path: artifacts/fp_live_calibration.json
+          if-no-files-found: error
+          retention-days: 14
