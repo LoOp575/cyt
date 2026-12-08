@@ -875,6 +875,10 @@ def forecast_fp_live(
     if len(rows5) < MIN_5M_BARS:
         return {"ok": False, "reason": f"Data candle 5m belum cukup ({len(rows5)} < {MIN_5M_BARS})."}
 
+    # Seed/synthetic books are display-only; only a live exchange book may affect the forecast.
+    if book and not book.get("live"):
+        book = None
+
     rows1 = fp_v1._sanitize_candles(candles_1m) if candles_1m else []
     closed5 = rows5[:-1] if (drop_unclosed_last and len(rows5) > MIN_5M_BARS) else rows5
     closed1 = rows1[:-1] if (drop_unclosed_last and len(rows1) > 25) else rows1
@@ -1037,7 +1041,7 @@ def forecast_fp_live(
     trend_z = clamp(math.log(max(ema_fast, EPS) / max(ema_slow, EPS)) / max(sigma_h, EPS), -2.5, 2.5)
     overext_damp = 0.40 if abs(vwap_z) > 2.1 else (0.72 if abs(vwap_z) > 1.5 else 1.0)
 
-    # Regime-adaptive weighting (validated on 792-sample walk-forward benchmark!)
+    # Regime-adaptive weighting. Constants are heuristics, not calibrated on real-market data.
     if regime_code == "BOLAK_BALIK":
         momentum_mult = 0.28
         kappa = 0.022 + 0.012 * abs_idx
@@ -1168,7 +1172,8 @@ def forecast_fp_live(
     if include_first_passage:
         first_passage = solve_absorbing_first_passage(
             mu_pde,
-            diff_pde,
+            # This solver's diffusion argument is D in ∂²(Dp); diff_pde returns variance σ².
+            lambda x, t: 0.5 * diff_pde(x, t),
             band=band,
             horizon=h_min,
             n_grid=95 if include_curve else 65,
