@@ -83,6 +83,8 @@ async def _closed_5m_candles(client: httpx.AsyncClient, symbol: str = SYMBOL):
     now_ms = datetime.now(timezone.utc).timestamp() * 1000
     errors = []
     for source, base, _params in _kline_hosts():
+        if source not in {'binance-vision', 'binance-us', 'binance-spot'}:
+            continue
         try:
             response = await client.get(
                 base, params={"symbol": symbol, "interval": "5m", "limit": "500"},
@@ -183,7 +185,7 @@ async def _persist_new_market_candles(client: httpx.AsyncClient, symbol: str,
         "trades": float(c.get("trades") or 0.0),
         "taker_buy_base": float(c.get("takerBuyBase") or 0.0),
         "taker_buy_quote": float(c.get("takerBuyQuote") or 0.0),
-        "source": f"binance-spot-{interval}-closed",
+        "source": f"binance-{interval}-closed",
     } for c in fresh]
     await _request(client, "POST", payload=rows,
                    prefer="resolution=ignore-duplicates,return=minimal",
