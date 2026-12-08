@@ -24,11 +24,17 @@ async def load_active_calibration(client: httpx.AsyncClient, *, symbol: str,
         return None
     base = os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1/" + TABLE
     for asset, horizon in ((symbol.upper(), int(horizon_min)), ("*", 0)):
-        response = await client.get(base, params={
-            "select": "*", "symbol": f"eq.{asset}", "horizon_min": f"eq.{horizon}",
-            "active": "eq.true", "status": "eq.approved",
-            "order": "approved_at.desc", "limit": "1",
-        }, headers=_headers(), timeout=15)
+        try:
+            response = await client.get(base, params={
+                "select": "*", "symbol": f"eq.{asset}", "horizon_min": f"eq.{horizon}",
+                "active": "eq.true", "status": "eq.approved",
+                "order": "approved_at.desc", "limit": "1",
+            }, headers=_headers(), timeout=15)
+        except httpx.HTTPError:
+            # Registry outages must not take down FP Live; baseline remains safe.
+            return None
+        if response.status_code == 404 or response.status_code >= 500:
+            return None
         if response.status_code >= 400:
             raise RuntimeError(f"Calibration registry HTTP {response.status_code}: {response.text[:250]}")
         rows = response.json()
