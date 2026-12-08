@@ -1,0 +1,211 @@
+"""Append-only FP Live prediction memory and delayed outcome labeling.
+
+Supabase is the durable store because serverless instances are ephemeral.
+This module records live FP Live outputs; it does not synthesize market data
+or mutate the production calibration registry.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+
+TABLE = "fp_live_prediction_memory"
+HORIZONS = (5, 15, 30, 60)
+BAR_MS = 300_000
+SYMBOL = "BTCUSDT"
+
+
+def is_configured() -> bool:
+    return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
+
+
+def _headers() -> dict[str, str]:
+    key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    headers = {"apikey": key, "Content-Type": "application/json", "Accept": "application/json"}
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
+def _base() -> str:
+    return os.getenv("SUPABASE_URL", "").rstrip("/") + "/rest/v1"
+
+
+async def _request(client: httpx.AsyncClient, method: str, params=None, payload=None, prefer=None):
+    headers = _headers()
+    if prefer:
+        headers["Prefer"] = prefer
+    response = await client.request(
+        method, f"{_base()}/{TABLE}", params=params, json=payload,
+        headers=headers, timeout=20,
+    )
+    if response.status_code >= 400:
+        raise RuntimeError(f"Supabase {TABLE}: HTTP {response.status_code} {response.text[:300]}")
+    if not response.content:
+        return []
+    body = response.json()
+    return body if isinstance(body, list) else [body]
+
+
+def _iso(ms: int | float) -> str:
+    return datetime.fromtimestamp(float(ms) / 1000, tz=timezone.utc).isoformat()
+
+
+def _prediction_id(symbol: str, candle_open_ms: int, horizon_min: int) -> str:
+    return f"{symbol.upper()}:{int(candle_open_ms)}:{int(horizon_min)}"
+
+
+def _snapshot(forecast: dict[str, Any]) -> dict[str, Any]:
+    # Keep the causal inputs that triggered this forecast, not just its direction.
+    return {
+        "regime": forecast.get("regime") or {},
+        "signals": forecast.get("signals") or {},
+        "components": forecast.get("components") or [],
+        "absorption": forecast.get("absorption") or {},
+        "btcGuard": forecast.get("btcGuard") or {},
+        "wfBrake": forecast.get("wfBrake"),
+        "calibration": forecast.get("calibration") or {},
+        "targetBand": forecast.get("targetBand"),
+        "fairPrice": forecast.get("fairPrice"),
+        "vwapPrice": forecast.get("vwapPrice"),
+        "microPrice": forecast.get("microPrice"),
+    }
+
+
+async def _closed_5m_candles(client: httpx.AsyncClient, symbol: str = SYMBOL):
+    from backend.market_data import _parse_klines
+    response = await client.get(
+        "https://api.binance.com/api/v3/klines",
+        params={"symbol": symbol, "interval": "5m", "limit": "500"},
+        timeout=20,
+    )
+    response.raise_for_status()
+    now_ms = datetime.now(timezone.utc).timestamp() * 1000
+    rows = _parse_klines(response.json())
+    return [row for row in rows if int(row["date"]) + BAR_MS <= now_ms]
+
+
+async def label_matured(client: httpx.AsyncClient, symbol: str = SYMBOL) -> int:
+    """Label pending predictions only after the matching target candle is closed."""
+    candles = await _closed_5m_candles(client, symbol)
+    by_open = {int(c["date"]): c for c in candles}
+    pending = await _request(client, "GET", {
+        "select": "id,target_at,reference_price,probability_up,direction",
+        "symbol": f"eq.{symbol.upper()}", "status": "eq.pending",
+        "order": "target_at.asc", "limit": "500",
+    })
+    now = datetime.now(timezone.utc)
+    labeled = 0
+    for row in pending:
+        target_at = datetime.fromisoformat(row["target_at"].replace("Z", "+00:00"))
+        if target_at > now:
+            continue
+        target_open_ms = int(target_at.timestamp() * 1000) - BAR_MS
+        candle = by_open.get(target_open_ms)
+        if candle is None or float(row.get("reference_price") or 0) <= 0:
+            continue
+        actual_price = float(candle["close"])
+        actual_return = actual_price / float(row["reference_price"]) - 1.0
+        actual_direction = "UP" if actual_return > 0 else "DOWN" if actual_return < 0 else "FLAT"
+        actual_up = 1.0 if actual_return > 0 else 0.0
+        p_up = float(row["probability_up"])
+        patch = {
+            "status": "labeled", "actual_price": actual_price,
+            "actual_return": actual_return, "actual_direction": actual_direction,
+            "is_correct": row["direction"] == actual_direction,
+            "brier_score": (p_up - actual_up) ** 2,
+            "labeled_at": now.isoformat(),
+        }
+        await _request(client, "PATCH", {"id": f"eq.{row['id']}", "status": "eq.pending"},
+                       patch, "return=minimal")
+        labeled += 1
+    return labeled
+
+
+async def record_cycle(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[str, Any]:
+    """Capture one closed 5m market snapshot and forecasts at 5/15/30/60m."""
+    from backend.fp_live import forecast_fp_live
+
+    candles = await _closed_5m_candles(client, symbol)
+    if len(candles) < 70:
+        raise RuntimeError(f"Insufficient closed 5m candles for memory: {len(candles)}")
+    latest = candles[-1]
+    candle_open_ms = int(latest["date"])
+    inserted: list[dict[str, Any]] = []
+    for horizon in HORIZONS:
+        forecast = forecast_fp_live(
+            candles, symbol=symbol, horizon_min=float(horizon),
+            include_curve=False, include_first_passage=False,
+        )
+        if not forecast.get("ok"):
+            continue
+        stats = forecast.get("stats") or {}
+        p_up = float(stats.get("pUp"))
+        if not 0.0 <= p_up <= 1.0:
+            continue
+        call = (forecast.get("call") or {}).get("short", "NETRAL")
+        direction = "UP" if call == "NAIK" else "DOWN" if call == "TURUN" else "FLAT"
+        target_ms = candle_open_ms + BAR_MS + horizon * 60_000
+        row = {
+            "id": _prediction_id(symbol, candle_open_ms, horizon),
+            "symbol": symbol.upper(), "horizon_min": horizon,
+            "candle_open_at": _iso(candle_open_ms),
+            "predicted_at": datetime.now(timezone.utc).isoformat(),
+            "target_at": _iso(target_ms),
+            "reference_price": float(latest["close"]),
+            "probability_up": p_up, "direction": direction,
+            "call": call, "forecast_stats": stats,
+            "trigger_snapshot": _snapshot(forecast),
+            "formula_version": "fp_live_existing_equations",
+            "calibration_version": (forecast.get("calibration") or {}).get("version", "baseline"),
+            "status": "pending", "source": "binance-spot-5m-closed",
+        }
+        result = await _request(
+            client, "POST", payload=row,
+            prefer="resolution=ignore-duplicates,return=representation",
+        )
+        if result:
+            inserted.extend(result)
+    labeled = await label_matured(client, symbol)
+    return {
+        "ok": True, "symbol": symbol.upper(), "horizons": list(HORIZONS),
+        "created": len(inserted), "labeled": labeled,
+        "candleOpenAt": _iso(candle_open_ms),
+        "note": "Memory records are append-only; outcomes are labeled only after target candles close.",
+    }
+
+
+async def status(client: httpx.AsyncClient, symbol: str = SYMBOL) -> dict[str, Any]:
+    rows = await _request(client, "GET", {
+        "select": "id,status,horizon_min,predicted_at",
+        "symbol": f"eq.{symbol.upper()}", "order": "predicted_at.desc", "limit": "1000",
+    })
+    pending = sum(r.get("status") == "pending" for r in rows)
+    labeled = sum(r.get("status") == "labeled" for r in rows)
+    return {
+        "ok": True, "configured": True, "symbol": symbol.upper(),
+        "recordsReturned": len(rows), "pending": pending, "labeled": labeled,
+        "horizons": list(HORIZONS),
+        "latest": rows[0] if rows else None,
+    }
+
+
+async def journal(client: httpx.AsyncClient, symbol: str = SYMBOL, limit: int = 50):
+    return await _request(client, "GET", {
+        "select": "*", "symbol": f"eq.{symbol.upper()}",
+        "order": "predicted_at.desc", "limit": str(max(1, min(200, limit))),
+    })
+
+
+async def labeled_history(client: httpx.AsyncClient, symbol: str = SYMBOL,
+                          horizon_min: int = 15, limit: int = 1000):
+    return await _request(client, "GET", {
+        "select": "*", "symbol": f"eq.{symbol.upper()}",
+        "horizon_min": f"eq.{int(horizon_min)}", "status": "eq.labeled",
+        "order": "predicted_at.asc", "limit": str(max(1, min(5000, limit))),
+    })
