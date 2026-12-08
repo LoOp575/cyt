@@ -33,7 +33,9 @@ PARAMETER_BOUNDS = {
 
 def calibration_checksum(payload: dict[str, Any]) -> str:
     """Hash the contract payload excluding its checksum field."""
-    body = {k: v for k, v in payload.items() if k != "checksum"}
+    # Validation metrics are audit metadata, not executable contract fields.
+    # Excluding them keeps the same checksum verifiable after registry reads.
+    body = {k: v for k, v in payload.items() if k not in {"checksum", "validation"}}
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
