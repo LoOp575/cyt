@@ -36,7 +36,7 @@ jobs:
           pip install pytest
 
       - name: Run FP Live regression tests
-        run: python -m pytest backend/tests/test_fp_live.py -q
+        run: python -m pytest backend/tests -q
 
       - name: Run FP Live synthetic calibration audit
         run: |
