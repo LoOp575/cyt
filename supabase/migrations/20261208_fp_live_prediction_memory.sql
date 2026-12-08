@@ -56,3 +56,26 @@ create table if not exists public.fp_live_market_observations (
 create index if not exists fp_live_market_observations_time
   on public.fp_live_market_observations (symbol, interval, candle_open_at desc);
 alter table public.fp_live_market_observations enable row level security;
+
+-- Approved calibration registry. Candidates remain inactive until explicitly approved.
+create table if not exists public.fp_live_calibration_registry (
+  calibration_id text primary key,
+  contract_version integer not null check (contract_version = 1),
+  version text not null,
+  symbol text not null,
+  horizon_min integer not null check (horizon_min in (0, 5, 15, 30, 60)),
+  regime text not null default 'any',
+  parameters jsonb not null,
+  checksum text not null,
+  status text not null check (status in ('candidate', 'approved', 'rejected')),
+  active boolean not null default false,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (not active or (status = 'approved' and approved_at is not null))
+);
+create unique index if not exists fp_live_one_active_calibration_context
+  on public.fp_live_calibration_registry (symbol, horizon_min)
+  where active = true;
+create index if not exists fp_live_calibration_lookup
+  on public.fp_live_calibration_registry (symbol, horizon_min, status, active);
+alter table public.fp_live_calibration_registry enable row level security;
