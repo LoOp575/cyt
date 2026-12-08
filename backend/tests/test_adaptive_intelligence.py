@@ -113,3 +113,54 @@ def test_calibration_checksum_is_stable_when_validation_metadata_is_added():
     payload["checksum"] = checksum
     assert calibration_checksum(payload) == checksum
     assert validate_calibration_contract(payload) == []
+
+
+def test_optimizer_searches_all_candle_derived_parameters_without_orderbook():
+    from backend.adaptive_intelligence.optimizer import search_candidates
+
+    expected = {
+        "drift_scale", "diffusion_scale", "cvd_fast_weight",
+        "cvd_medium_weight", "structure_weight", "mean_reversion_scale",
+    }
+    seen = set()
+
+    def replay(parameters):
+        changed = {key for key, value in parameters.items() if value != 1.0}
+        seen.update(changed)
+        rows = []
+        for i in range(120):
+            # Stable chronological labels and origins; candidate variants are
+            # deliberately scored on identical observations.
+            p = 0.55 if changed else 0.50
+            rows.append({
+                "p_up": p, "actual_up": 1.0 if i % 2 else 0.0,
+                "origin_ms": float(i * 300_000),
+                "target_ms": float((i + 1) * 300_000),
+            })
+        return rows
+
+    result = search_candidates(
+        replay, min_samples=100,
+        tunable_parameters=tuple(expected),
+    )
+    assert result["ok"] is True
+    assert seen == expected
+    assert len(result["candidates"]) == len(expected) * 2
+    assert "orderbook_weight" not in seen
+
+
+def test_optimizer_rejects_unknown_parameter_names():
+    from backend.adaptive_intelligence.optimizer import search_candidates
+
+    def replay(_parameters):
+        return [
+            {"p_up": 0.5, "actual_up": float(i % 2)}
+            for i in range(120)
+        ]
+
+    try:
+        search_candidates(replay, min_samples=100, tunable_parameters=("not_a_parameter",))
+    except ValueError as exc:
+        assert "not_a_parameter" in str(exc)
+    else:
+        raise AssertionError("unknown parameter should be rejected")
