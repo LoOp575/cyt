@@ -1,0 +1,39 @@
+-- CYT Adaptive Intelligence: append-only FP Live prediction memory
+-- Run in the Supabase SQL Editor for the CYT project.
+create table if not exists public.fp_live_prediction_memory (
+  id text primary key,
+  symbol text not null,
+  horizon_min integer not null check (horizon_min in (5, 15, 30, 60)),
+  candle_open_at timestamptz not null,
+  predicted_at timestamptz not null,
+  target_at timestamptz not null,
+  reference_price double precision not null check (reference_price > 0),
+  probability_up double precision not null check (probability_up >= 0 and probability_up <= 1),
+  direction text not null check (direction in ('UP', 'DOWN', 'FLAT')),
+  call text not null,
+  forecast_stats jsonb not null default '{}'::jsonb,
+  trigger_snapshot jsonb not null default '{}'::jsonb,
+  formula_version text not null,
+  calibration_version text not null default 'baseline',
+  status text not null default 'pending' check (status in ('pending', 'labeled')),
+  actual_price double precision,
+  actual_return double precision,
+  actual_direction text,
+  is_correct boolean,
+  brier_score double precision,
+  labeled_at timestamptz,
+  source text not null,
+  created_at timestamptz not null default now(),
+  constraint fp_live_memory_label_consistency check (
+    (status = 'pending' and actual_price is null and labeled_at is null)
+    or (status = 'labeled' and actual_price is not null and labeled_at is not null)
+  )
+);
+
+create index if not exists fp_live_memory_symbol_horizon_time
+  on public.fp_live_prediction_memory (symbol, horizon_min, predicted_at desc);
+create index if not exists fp_live_memory_pending_target
+  on public.fp_live_prediction_memory (symbol, status, target_at);
+
+alter table public.fp_live_prediction_memory enable row level security;
+-- No client policies: service-role access only from trusted backend code.
