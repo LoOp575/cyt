@@ -37,3 +37,22 @@ create index if not exists fp_live_memory_pending_target
 
 alter table public.fp_live_prediction_memory enable row level security;
 -- No client policies: service-role access only from trusted backend code.
+
+-- Raw closed 5m candles are stored once for causal historical replay.
+create table if not exists public.fp_live_market_observations (
+  symbol text not null,
+  interval text not null check (interval = '5m'),
+  candle_open_at timestamptz not null,
+  open double precision not null,
+  high double precision not null,
+  low double precision not null,
+  close double precision not null,
+  volume double precision not null,
+  taker_buy_base double precision not null default 0,
+  source text not null,
+  created_at timestamptz not null default now(),
+  primary key (symbol, interval, candle_open_at)
+);
+create index if not exists fp_live_market_observations_time
+  on public.fp_live_market_observations (symbol, interval, candle_open_at desc);
+alter table public.fp_live_market_observations enable row level security;
