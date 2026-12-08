@@ -37,3 +37,7 @@ $$;
 
 revoke all on function public.approve_fp_live_calibration(text) from public, anon, authenticated;
 grant execute on function public.approve_fp_live_calibration(text) to service_role;
+
+-- Preserve the replay evidence alongside each candidate for later review.
+alter table public.fp_live_calibration_registry
+  add column if not exists validation jsonb not null default '{}'::jsonb;
