@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import random
 
 import httpx
 
@@ -330,3 +331,78 @@ def test_source_notes_flag_synthetic_1m_feed():
     assert notes["k5m"] == "seed" and notes["book"] == "seed"
     assert notes["k1m"] in {"live", "sintetis-dari-5m"}
     assert res["orderbook"]["qtyUnit"] == "koin"
+
+def _make_random_walk_5m(n: int = 240, *, seed: int = 20261208, sigma: float = 0.0015):
+    """Deterministic zero-drift 5m candles for FP Live regression checks."""
+    rng = random.Random(seed)
+    px = 100.0
+    rows = []
+    for i in range(n):
+        op = px
+        cl = op * math.exp(rng.gauss(0.0, sigma))
+        hi = max(op, cl) * 1.0008
+        lo = min(op, cl) * 0.9992
+        vol = 100.0 + rng.random() * 20.0
+        buy_share = 0.5 + rng.uniform(-0.08, 0.08)
+        rows.append(
+            {
+                "date": 1_700_000_000_000 + i * 300_000,
+                "open": op,
+                "high": hi,
+                "low": lo,
+                "close": cl,
+                "volume": vol,
+                "quoteVolume": vol * cl,
+                "trades": 500.0,
+                "takerBuyBase": vol * buy_share,
+            }
+        )
+        px = cl
+    return rows
+
+
+def test_first_passage_brownian_survival_matches_fourier_series():
+    sigma2 = 0.0015**2
+    horizon = 30.0
+    band = 0.85 * math.sqrt(sigma2 * horizon)
+    got = fp_live.solve_absorbing_first_passage(
+        lambda _x, _t: 0.0,
+        lambda _x, _t: 0.5 * sigma2,
+        band=band,
+        horizon=horizon,
+        n_grid=201,
+        n_steps=240,
+    )
+    analytic = sum(
+        (4.0 / math.pi) * ((-1.0) ** k / (2 * k + 1))
+        * math.exp(-((2 * k + 1) ** 2) * math.pi**2 * sigma2 * horizon / (8.0 * band**2))
+        for k in range(100)
+    )
+    assert abs(got["pNeitherYet"] - analytic) < 0.03
+
+
+def test_forecast_first_passage_survival_is_not_artificially_near_zero():
+    candles = _make_random_walk_5m()
+    fc = fp_live.forecast_fp_live(
+        candles, symbol="BTCUSDT", horizon_min=30, include_curve=False
+    )
+    assert fc["ok"] is True
+    assert fc["firstPassage"]["pNeitherYet"] > 0.12
+
+
+def test_seed_orderbook_is_ignored_by_forecast():
+    candles = _make_random_walk_5m()
+    seed = fp_live.seed_orderbook_walls("BTCUSDT", candles[-1]["close"])
+    without_book = fp_live.forecast_fp_live(
+        candles, symbol="BTCUSDT", horizon_min=30, book=None, include_curve=False
+    )
+    with_seed = fp_live.forecast_fp_live(
+        candles, symbol="BTCUSDT", horizon_min=30, book=seed, include_curve=False
+    )
+    assert without_book["ok"] is True and with_seed["ok"] is True
+    assert with_seed["stats"]["pUp"] == without_book["stats"]["pUp"]
+    orderbook_component = next(c for c in with_seed["components"] if c["id"] == "orderbook")
+    assert orderbook_component["stance"] == "NETRAL"
+    assert orderbook_component["score"] == 0.0
+    assert with_seed["signals"]["spoofFiltered"] is False
+
