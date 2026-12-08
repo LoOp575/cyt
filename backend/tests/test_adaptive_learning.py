@@ -38,3 +38,65 @@ def test_optimizer_requires_minimum_samples_and_never_auto_approves():
     assert result["ok"]
     assert result["promotion"] == "manual_validation_required"
     assert all(c["status"] != "approved" for c in result["candidates"])
+
+
+
+def test_optimizer_purges_training_labels_that_cross_holdout_boundary():
+    def replay(_params):
+        return [
+            {"p_up": 0.55, "actual_up": float(i % 2),
+             "origin_ms": float(i), "target_ms": float(i + 10)}
+            for i in range(120)
+        ]
+
+    result = search_candidates(replay, min_samples=100)
+    assert result["ok"]
+    assert result["trainSamples"] == 75
+    assert result["holdoutSamples"] == 36
+
+
+def test_replay_uses_only_past_candles_and_non_overlapping_targets(monkeypatch):
+    from backend.adaptive_intelligence import replay
+
+    candles5 = []
+    price = 100.0
+    for i in range(80):
+        candles5.append({
+            "date": i * 300_000, "open": price, "high": price * 1.002,
+            "low": price * 0.998, "close": price * 1.0005,
+            "volume": 10.0, "quoteVolume": 1000.0, "trades": 20,
+            "takerBuyBase": 5.5, "takerBuyQuote": 550.0,
+        })
+        price *= 1.0005
+
+    candles1 = []
+    price = 100.0
+    for i in range(500):
+        candles1.append({
+            "date": i * 60_000, "open": price, "high": price * 1.001,
+            "low": price * 0.999, "close": price * 1.0001,
+            "volume": 2.0, "quoteVolume": 200.0, "trades": 4,
+            "takerBuyBase": 1.1, "takerBuyQuote": 110.0,
+        })
+        price *= 1.0001
+
+    seen = []
+    def fake_forecast(history5, **kwargs):
+        seen.append((history5[-1]["date"], kwargs["candles_1m"][-1]["date"]))
+        return {"ok": True, "stats": {"pUp": 0.6}}
+
+    monkeypatch.setattr(replay, "forecast_fp_live", fake_forecast)
+    rows = replay.build_replay_rows(
+        candles5, candles1, symbol="BTCUSDT", horizon_min=5
+    )
+    assert len(rows) == len(seen)
+    assert len(rows) > 10
+    # Every forecast's last 5m bar ends at its origin; no future 1m candle is passed.
+    for last5_open, last1_open in seen:
+        origin_ms = last5_open + 300_000
+        assert last1_open + 60_000 <= origin_ms
+    # 5m targets are spaced one full horizon apart, never overlapping.
+    assert all(
+        rows[i + 1]["origin_ms"] - rows[i]["origin_ms"] >= 5 * 60_000
+        for i in range(len(rows) - 1)
+    )
