@@ -1559,6 +1559,24 @@ async def fp_live_memory_calibrate(
         raise HTTPException(status_code=503, detail=f"FP Live calibration replay failed: {exc}")
 
 
+@app.post("/api/fp-live/memory/approve/{calibration_id}")
+async def fp_live_memory_approve(calibration_id: str, request: Request):
+    """Explicit admin-only approval; atomically replaces the active context."""
+    secret = os.getenv("FP_LIVE_CALIBRATION_ADMIN_SECRET")
+    supplied = request.headers.get("authorization", "")
+    if not secret or not hmac.compare_digest(supplied, f"Bearer {secret}"):
+        raise HTTPException(status_code=401, detail="Unauthorized calibration approval.")
+    if not fp_live_memory_store.is_configured():
+        raise HTTPException(status_code=503, detail="Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    try:
+        approved = await fp_live_registry.approve_candidate(_http_client(), calibration_id)
+        return {"ok": True, "approved": approved}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FP Live approval failed: {exc}")
+
+
 @app.get("/api/fp-live/memory/cron")
 async def fp_live_memory_cron(request: Request):
     """Authenticated Vercel Cron: capture BTC 5/15/30/60m predictions and mature outcomes."""
