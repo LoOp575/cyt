@@ -1508,11 +1508,7 @@ async def fp_live_memory_calibrate(
     minSamples: int = Query(100, ge=100, le=500),
 ):
     """Authenticated causal replay. Stores the best candidate as inactive only."""
-    secret = (
-        os.getenv("FP_LIVE_CALIBRATION_SECRET")
-        or os.getenv("FP_LIVE_MEMORY_CRON_SECRET")
-        or os.getenv("CRON_SECRET")
-    )
+    secret = os.getenv("FP_LIVE_CALIBRATION_SECRET")
     supplied = request.headers.get("authorization", "")
     if not secret or not hmac.compare_digest(supplied, f"Bearer {secret}"):
         raise HTTPException(status_code=401, detail="Unauthorized calibration request.")
