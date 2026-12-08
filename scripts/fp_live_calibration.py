@@ -225,6 +225,14 @@ def calibration_experiment(results: list[dict[str, Any]]) -> dict[str, Any]:
         "holdoutSeeds": sorted(set(SEEDS) - train_seeds),
         "selectedTemperature": best_temp,
         "selectedWidthScale": best_width,
+        "temperatureGridHoldout": {
+            str(t): _evaluate(holdout, t, best_width)
+            for t in temp_grid
+        },
+        "widthGridHoldout": {
+            str(w): _evaluate(holdout, best_temp, w)
+            for w in width_grid
+        },
         "trainBaseline": _evaluate(train, 1.0, 1.0),
         "trainCandidate": _evaluate(train, best_temp, best_width),
         "holdoutBaseline": _evaluate(holdout, 1.0, 1.0),
