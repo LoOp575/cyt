@@ -10,8 +10,10 @@ The backend needs these Vercel environment variables:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `FP_LIVE_MEMORY_CRON_SECRET` (a long random secret)
-- `FP_LIVE_CALIBRATION_ADMIN_SECRET` (a separate long random secret used only for human approval)
+- `FP_LIVE_MEMORY_CRON_SECRET` (a long random secret for collection only)
+- `FP_LIVE_CALIBRATION_SECRET` (a separate long random secret for replay jobs)
+- `FP_LIVE_CALIBRATION_ADMIN_SECRET` (a third, separate long random secret for manual approval)
+
 
 Do not expose the service-role key or cron secret to browser code.
 
@@ -65,7 +67,7 @@ limit 20;
 
 ## Run calibration replay
 
-Call the authenticated endpoint manually after enough history has accumulated:
+Call the replay endpoint manually after enough history has accumulated, using the dedicated `FP_LIVE_CALIBRATION_SECRET` header value:
 
 ```bash
 curl -H "Authorization: Bearer $FP_LIVE_MEMORY_CRON_SECRET" \
