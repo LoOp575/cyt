@@ -7,6 +7,7 @@ Candidates are returned for review and are never activated here.
 from __future__ import annotations
 
 from datetime import datetime
+from bisect import bisect_right
 from typing import Any
 
 import httpx
@@ -128,7 +129,10 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
     for index in indices:
         history5 = candles_5m[:index + 1]
         origin_ms = int(history5[-1]["date"]) + 5 * BAR_MS
-        history1 = [c for c in candles_1m if int(c["date"]) + BAR_MS <= origin_ms]
+        # Binary-search the last fully closed 1m candle; do not scan the full
+        # observation history for every replay origin/candidate.
+        end1 = bisect_right(one_opens, origin_ms - BAR_MS)
+        history1 = candles_1m[max(0, end1 - 90):end1]
         if len(history1) < 20:
             continue
         # Reject stale or discontinuous one-minute context. No synthetic 1m bars.
