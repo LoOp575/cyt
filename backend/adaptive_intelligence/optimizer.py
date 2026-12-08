@@ -72,6 +72,15 @@ def search_candidates(replay: ReplayFn, *,
             rows = replay(params)
             if len(rows) != len(base_rows):
                 continue
+            # Equal row counts are insufficient: candidates must be scored on
+            # exactly the same forecast origins and realized outcomes.
+            if any(
+                rows[i].get("origin_ms") != base_rows[i].get("origin_ms")
+                or rows[i].get("target_ms") != base_rows[i].get("target_ms")
+                or rows[i].get("actual_up") != base_rows[i].get("actual_up")
+                for i in range(len(base_rows))
+            ):
+                continue
             train = _brier([rows[i] for i in train_idx])
             hold = _brier([rows[i] for i in hold_idx])
             # Require a small material improvement on both partitions rather
