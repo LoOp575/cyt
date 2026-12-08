@@ -70,7 +70,7 @@ limit 20;
 Call the replay endpoint manually after enough history has accumulated, using the dedicated `FP_LIVE_CALIBRATION_SECRET` header value:
 
 ```bash
-curl -H "Authorization: Bearer $FP_LIVE_MEMORY_CRON_SECRET" \
+curl -X POST -H "Authorization: Bearer $FP_LIVE_CALIBRATION_SECRET" \
   "https://cyt-theta.vercel.app/api/fp-live/memory/calibrate?horizonMin=30"
 ```
 
