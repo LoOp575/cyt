@@ -169,7 +169,9 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
                       symbol: str, horizon_min: int,
                       parameters: dict[str, float] | None = None,
                       orderbooks: list[dict[str, Any]] | None = None,
-                      max_windows: int = 180) -> list[dict[str, float]]:
+                      max_windows: int = 180,
+                      window_offset: int = 0,
+                      window_limit: int | None = None) -> list[dict[str, float]]:
     """Build non-overlapping, strictly causal forecast/label pairs."""
     h = int(horizon_min)
     if h not in (5, 15, 30, 60):
@@ -189,6 +191,8 @@ def build_replay_rows(candles_5m: list[dict[str, Any]],
     indices = list(range(start, last_origin + 1, step))
     if len(indices) > max_windows:
         indices = indices[-max_windows:]
+    offset = max(0, int(window_offset))
+    indices = indices[offset: offset + max(1, int(window_limit))] if window_limit is not None else indices[offset:]
 
     for index in indices:
         history5 = candles_5m[max(0, index - 499):index + 1]
