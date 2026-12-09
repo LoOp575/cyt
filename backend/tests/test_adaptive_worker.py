@@ -1,0 +1,50 @@
+"""Pure tests for resumable Neuron calibration scheduling and scoring."""
+from backend.adaptive_intelligence.worker import (
+    MIN_SAMPLES,
+    _brier,
+    _candidate_specs,
+    _split_indices,
+)
+
+
+def _rows(count=120):
+    return [
+        {
+            "p_up": 0.5,
+            "actual_up": float(i % 2),
+            "origin_ms": float(i * 300_000),
+            "target_ms": float((i + 1) * 300_000),
+            "book_available": False,
+        }
+        for i in range(count)
+    ]
+
+
+def test_worker_uses_purged_chronological_train_holdout():
+    rows = _rows()
+    split = _split_indices(rows, MIN_SAMPLES)
+    assert split is not None
+    train, holdout = split
+    assert len(train) >= 50
+    assert len(holdout) >= 20
+    assert max(rows[i]["target_ms"] for i in train) <= rows[holdout[0]]["origin_ms"]
+
+
+def test_worker_refuses_to_start_below_minimum_samples():
+    assert _split_indices(_rows(99), MIN_SAMPLES) is None
+
+
+def test_candidate_search_includes_candle_parameters_and_only_eligible_orderbook():
+    without_book = _candidate_specs(0.79)
+    with_book = _candidate_specs(0.80)
+    assert len(without_book) == 12
+    assert len(with_book) == 14
+    assert all(item["parameter"] != "orderbook_weight" for item in without_book)
+    assert sum(item["parameter"] == "orderbook_weight" for item in with_book) == 2
+
+
+def test_worker_brier_score_is_mean_squared_probability_error():
+    assert _brier([
+        {"p_up": 0.9, "actual_up": 1.0},
+        {"p_up": 0.1, "actual_up": 0.0},
+    ]) == 0.01
