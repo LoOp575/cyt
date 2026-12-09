@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import {
   fetchNeuronLiveStatus, fetchNeuronLiveJournal, fetchNeuronLiveAudit,
+  fetchNeuronCalibrationStatus,
 } from "../lib/api";
 
 const FEATURE_META = [
@@ -127,6 +128,7 @@ export default function NeuronPage() {
   const [status, setStatus] = useState(null);
   const [journal, setJournal] = useState([]);
   const [audit, setAudit] = useState(null);
+  const [calibrationRun, setCalibrationRun] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -136,10 +138,12 @@ export default function NeuronPage() {
     if (quiet) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const [s, j, a] = await Promise.all([
+      const [s, j, a, calibration] = await Promise.all([
         fetchNeuronLiveStatus(), fetchNeuronLiveJournal(40), fetchNeuronLiveAudit(),
+        fetchNeuronCalibrationStatus().catch(() => null),
       ]);
       setStatus(s); setJournal(j.rows || []); setAudit(a);
+      setCalibrationRun(calibration);
     } catch (e) {
       setError(e.message || "Gagal mengambil status Neuron.");
       setStatus((old) => old || { configured: false, live: false });
@@ -223,6 +227,36 @@ export default function NeuronPage() {
 
     {error && <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><CircleAlert size={15} className="mt-0.5 shrink-0"/><span>{error}. Pastikan env database dan API sudah dikonfigurasi.</span></div>}
     {!status?.configured && !loading && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><strong>Persistent storage belum tersambung.</strong> UI sudah siap, tetapi belum akan mengarang data live. Tambahkan SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, dan NEURON_CRON_SECRET pada environment Vercel, lalu jalankan migration yang disertakan.</div>}
+
+    <section className="mt-4 rounded-xl border border-line bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="micro-label">FP Live adaptive intelligence</div>
+          <h2 className="mt-1 font-display text-lg font-semibold">Calibration worker</h2>
+          <p className="mt-1 text-xs text-muted">Eksperimen berjalan bertahap. Setiap kandidat memakai dataset dan label yang sama.</p>
+        </div>
+        <span className={`chip ${calibrationRun?.state === "running" ? "chip-live" : ""}`}>
+          {calibrationRun?.state === "running" ? "Running" : calibrationRun?.state === "completed" ? "Completed" : calibrationRun?.state === "failed" ? "Needs review" : "Waiting"}
+        </span>
+      </div>
+      {calibrationRun?.job ? <>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Replay samples" value={calibrationRun.job.samples ?? "—"} detail="BTCUSDT · 5m · fixed dataset"/>
+          <Stat label="Candidate tests" value={`${calibrationRun.job.candidateProgress?.completed ?? 0}/${calibrationRun.job.candidateProgress?.total ?? 0}`} detail="One candidate per worker cycle"/>
+          <Stat label="Baseline train Brier" value={fmt(calibrationRun.job.baselineTrainBrier, 5)} detail="Lower is better"/>
+          <Stat label="Baseline holdout Brier" value={fmt(calibrationRun.job.baselineHoldoutBrier, 5)} detail="Chronological holdout"/>
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-pine-50">
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100, 100 * (calibrationRun.job.candidateProgress?.completed ?? 0) / Math.max(1, calibrationRun.job.candidateProgress?.total ?? 1))}%`}}/>
+        </div>
+        {calibrationRun.job.summary?.bestCandidate && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+          <strong>Candidate passed:</strong> {calibrationRun.job.summary.bestCandidate.parameter} = {calibrationRun.job.summary.bestCandidate.value}
+          <span className="ml-2 font-mono">holdout Brier {fmt(calibrationRun.job.summary.bestCandidate.holdoutBrier, 5)}</span>
+          <div className="mt-1">Candidate tersimpan sebagai nonaktif. Persetujuan manual tetap diperlukan sebelum FP Live menggunakannya.</div>
+        </div>}
+        <div className="mt-2 text-[10px] text-muted">Job {calibrationRun.job.id} · diperbarui {fmtTime(calibrationRun.job.updatedAt)}</div>
+      </> : <div className="mt-3 text-xs text-muted">{calibrationRun?.state === "not_started" ? "Belum ada job kalibrasi. Worker akan menyiapkan baseline ketika scheduler diaktifkan." : "Status worker belum tersedia dari deployment ini."}</div>}
+    </section>
 
     <div className="mt-6 flex gap-1 overflow-x-auto border-b border-line" role="tablist" aria-label="Neuron sections">
       {TABS.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-xs font-medium transition-colors focus-ring ${tab === id ? "border-pine-700 text-pine-800" : "border-transparent text-muted hover:text-ink"}`}>
