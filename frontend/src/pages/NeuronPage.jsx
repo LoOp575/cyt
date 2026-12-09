@@ -236,18 +236,19 @@ export default function NeuronPage() {
           <p className="mt-1 text-xs text-muted">Eksperimen berjalan bertahap. Setiap kandidat memakai dataset dan label yang sama.</p>
         </div>
         <span className={`chip ${calibrationRun?.state === "running" ? "chip-live" : ""}`}>
-          {calibrationRun?.state === "running" ? "Running" : calibrationRun?.state === "completed" ? "Completed" : calibrationRun?.state === "failed" ? "Needs review" : "Waiting"}
+          {calibrationRun?.state === "running" ? (calibrationRun?.phase === "baseline" ? "Building baseline" : "Testing candidates") : calibrationRun?.state === "completed" ? "Completed" : calibrationRun?.state === "failed" ? "Needs review" : "Waiting"}
         </span>
       </div>
       {calibrationRun?.job ? <>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Replay samples" value={calibrationRun.job.samples ?? "—"} detail="BTCUSDT · 5m · fixed dataset"/>
-          <Stat label="Candidate tests" value={`${calibrationRun.job.candidateProgress?.completed ?? 0}/${calibrationRun.job.candidateProgress?.total ?? 0}`} detail="One candidate per worker cycle"/>
+          <Stat label="Baseline replay" value={`${calibrationRun.job.baselineProgress?.completedWindows ?? 0}/${calibrationRun.job.baselineProgress?.totalWindows ?? 0}`} detail="Batches of up to 20 origins"/>
+          <Stat label="Candidate tests" value={`${calibrationRun.job.candidateProgress?.completed ?? 0}/${calibrationRun.job.candidateProgress?.total ?? 0}`} detail={`${calibrationRun.job.candidateProgress?.currentWindows ?? 0}/${calibrationRun.job.candidateProgress?.totalWindows ?? 0} origins in current candidate`}/>
           <Stat label="Baseline train Brier" value={fmt(calibrationRun.job.baselineTrainBrier, 5)} detail="Lower is better"/>
           <Stat label="Baseline holdout Brier" value={fmt(calibrationRun.job.baselineHoldoutBrier, 5)} detail="Chronological holdout"/>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-pine-50">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100, 100 * (calibrationRun.job.candidateProgress?.completed ?? 0) / Math.max(1, calibrationRun.job.candidateProgress?.total ?? 1))}%`}}/>
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${calibrationRun?.phase === "baseline" ? Math.min(100, 100 * (calibrationRun.job.baselineProgress?.completedWindows ?? 0) / Math.max(1, calibrationRun.job.baselineProgress?.totalWindows ?? 1)) : Math.min(100, 100 * (calibrationRun.job.candidateProgress?.completed ?? 0) / Math.max(1, calibrationRun.job.candidateProgress?.total ?? 1))}%`}}/>
         </div>
         {calibrationRun.job.summary?.bestCandidate && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
           <strong>Candidate passed:</strong> {calibrationRun.job.summary.bestCandidate.parameter} = {calibrationRun.job.summary.bestCandidate.value}
