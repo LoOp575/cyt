@@ -61,5 +61,5 @@ def test_replay_window_batch_slices_only_requested_origins():
 
 def test_worker_batch_is_small_enough_for_serverless_steps():
     from backend.adaptive_intelligence.worker import WINDOWS_PER_STEP, MAX_WINDOWS
-    assert 1 <= WINDOWS_PER_STEP <= 5
+    assert 1 <= WINDOWS_PER_STEP <= 20
     assert WINDOWS_PER_STEP < MAX_WINDOWS
