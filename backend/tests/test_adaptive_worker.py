@@ -44,7 +44,8 @@ def test_candidate_search_includes_candle_parameters_and_only_eligible_orderbook
 
 
 def test_worker_brier_score_is_mean_squared_probability_error():
-    assert _brier([
+    import math
+    assert math.isclose(_brier([
         {"p_up": 0.9, "actual_up": 1.0},
         {"p_up": 0.1, "actual_up": 0.0},
-    ]) == 0.01
+    ]), 0.01, rel_tol=1e-12, abs_tol=1e-12)
