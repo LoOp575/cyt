@@ -39,7 +39,7 @@ jobs:
         run: python -m py_compile backend/server.py backend/fp_live.py backend/adaptive_intelligence/*.py
 
       - name: Run FP Live regression tests
-        run: python -m pytest backend/tests/test_fp_live.py backend/tests/test_adaptive_intelligence.py backend/tests/test_adaptive_learning.py backend/tests/test_adaptive_registry.py -q
+        run: python -m pytest backend/tests/test_fp_live.py backend/tests/test_adaptive_intelligence.py backend/tests/test_adaptive_learning.py backend/tests/test_adaptive_registry.py backend/tests/test_adaptive_worker.py -q
 
       - name: Run FP Live synthetic calibration audit
         run: |
