@@ -3,18 +3,22 @@
 ## What runs
 
 - The existing five-minute memory job continues collecting closed BTCUSDT 1m/5m candles, FP Live predictions, outcomes, and real orderbook snapshots.
-- The calibration worker is a separate five-minute job.
-- The first worker invocation freezes a causal dataset cutoff and computes the baseline replay.
-- Each later invocation evaluates exactly one bounded parameter candidate against the same origins and labels.
+- The calibration worker runs independently every minute after its scheduler is activated.
+- A worker invocation creates or resumes one calibration job. It never computes the full replay in one HTTP request.
+- The job freezes a causal dataset cutoff, then processes at most 20 replay origins per request for the baseline and each parameter candidate.
+- Baseline and candidate evaluations use the same frozen origins and realized labels. Candidate work is resumable through persisted cursors and partial rows.
 - The worker uses BTCUSDT / 5m first, requires at least 100 valid replay samples, uses a chronological 70/30 split with overlap purging, and requires at least a 0.5% Brier improvement on both train and holdout.
 - A passing result is written as an inactive candidate. FP Live does not use it until an administrator explicitly approves it.
 - A completed job has a six-hour cooldown. Failed jobs can be retried; stale running jobs are marked failed after 30 minutes.
 
 ## Database
 
-Apply 20261209_fp_live_resumable_calibration_jobs.sql.
+Apply these migrations in order:
 
-This creates fp_live_calibration_jobs, which stores the frozen baseline rows, split indices, candidate list, progress, and results. The migration has already been applied to the CYT Neuron Supabase project.
+1. `20261209_fp_live_resumable_calibration_jobs.sql`
+2. `20261209_fp_live_incremental_calibration_batches.sql`
+
+Both schema changes are applied to the CYT Neuron Supabase project. The second migration adds phase/cursor state and nullable baseline metrics for incremental replay.
 
 ## Vercel
 
@@ -26,33 +30,38 @@ The backend needs the existing server-side variables:
 
 Routes:
 
-- GET /api/fp-live/memory/worker (authenticated; called by Supabase pg_cron)
+- GET /api/fp-live/memory/worker (authenticated; one bounded batch per call)
 - GET /api/fp-live/memory/calibration/status (read-only dashboard status)
 
-The Neuron page displays replay sample count, candidate progress, baseline train/holdout Brier, and any stored inactive candidate.
+The Neuron page displays baseline replay progress, candidate progress, baseline train/holdout Brier, and any stored inactive candidate.
 
 ## Scheduler activation
 
-Only after the Vercel deployment contains the worker routes, apply 20261209_fp_live_calibration_worker_schedule.sql.
+The worker scheduler is intentionally paused until the incremental worker is deployed and verified. After deployment, apply `20261209_fp_live_incremental_worker_schedule.sql`. It runs once per minute using the existing Vault entries `fp_live_api_base_url` and `fp_live_memory_cron_secret`.
 
-It schedules the worker every five minutes using the existing Vault entries fp_live_api_base_url and fp_live_memory_cron_secret. Do not apply this scheduler migration against an older production deployment: the old backend does not expose the worker route.
+Do not enable it against the old production deployment. The existing five-minute memory collector remains active and is independent of the calibration worker.
 
 ## Verify
 
 ```sql
 select jobname, schedule, active
 from cron.job
-where jobname in ('fp-live-memory-every-five-minutes', 'fp-live-calibration-worker-every-five-minutes');
+where jobname like 'fp-live-%';
 
-select status, count(*) from public.fp_live_calibration_jobs group by status;
+select status, phase, count(*)
+from public.fp_live_calibration_jobs
+group by status, phase;
 
-select id, status, samples, next_candidate_index,
+select id, status, phase, samples, baseline_cursor, window_count,
+       next_candidate_index, candidate_cursor,
        jsonb_array_length(candidate_specs) as candidate_total,
        stored_candidate_id, created_at, updated_at
-from public.fp_live_calibration_jobs order by created_at desc limit 5;
+from public.fp_live_calibration_jobs
+order by created_at desc limit 5;
 
 select symbol, horizon_min, status, active, validation
-from public.fp_live_calibration_registry order by created_at desc limit 10;
+from public.fp_live_calibration_registry
+order by created_at desc limit 10;
 ```
 
 A candidate is not proof of predictive edge by itself. Compare its holdout Brier with the frozen baseline and continue out-of-sample monitoring before approval.
