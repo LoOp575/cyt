@@ -9,7 +9,7 @@ begin
     if existing_job is not null then perform cron.unschedule(existing_job); end if;
     perform cron.schedule(
         'fp-live-calibration-worker-every-five-minutes',
-        '*/5 * * * *',
+        '* * * * *',
         $worker$
         select net.http_get(
             url := (select decrypted_secret from vault.decrypted_secrets
