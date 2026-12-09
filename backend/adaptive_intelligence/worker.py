@@ -305,7 +305,7 @@ async def run_worker_step(client: httpx.AsyncClient) -> dict[str, Any]:
 async def worker_status(client: httpx.AsyncClient) -> dict[str, Any]:
     rows = await memory_store._request(
         client, "GET",
-        {"select": "id,symbol,horizon_min,status,samples,stored_5m,stored_1m,orderbook_coverage,next_candidate_index,candidate_specs,candidate_results,summary,created_at,updated_at,completed_at,stored_candidate_id,last_error",
+        {"select": "id,symbol,horizon_min,status,samples,stored_5m,stored_1m,orderbook_coverage,baseline_train_brier,baseline_holdout_brier,next_candidate_index,candidate_specs,candidate_results,summary,created_at,updated_at,completed_at,stored_candidate_id,last_error",
          "order": "created_at.desc", "limit": "1"},
         table=JOBS_TABLE,
     )
@@ -319,6 +319,8 @@ async def worker_status(client: httpx.AsyncClient) -> dict[str, Any]:
             "horizonMin": job["horizon_min"], "samples": job.get("samples"),
             "stored5m": job.get("stored_5m"), "stored1m": job.get("stored_1m"),
             "orderbookCoverage": job.get("orderbook_coverage"),
+            "baselineTrainBrier": job.get("baseline_train_brier"),
+            "baselineHoldoutBrier": job.get("baseline_holdout_brier"),
             "candidateProgress": {
                 "completed": int(job.get("next_candidate_index") or 0),
                 "total": len(job.get("candidate_specs") or []),
