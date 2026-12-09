@@ -40,6 +40,10 @@ create index if not exists fp_live_calibration_jobs_recent
 create index if not exists fp_live_calibration_jobs_active
     on public.fp_live_calibration_jobs (status, created_at)
     where status = 'running';
+-- A single active calibration protects against duplicate concurrent cron invocations.
+create unique index if not exists fp_live_calibration_jobs_one_running
+    on public.fp_live_calibration_jobs (status)
+    where status = 'running';
 
 alter table public.fp_live_calibration_jobs enable row level security;
 grant select, insert, update on public.fp_live_calibration_jobs to service_role;
