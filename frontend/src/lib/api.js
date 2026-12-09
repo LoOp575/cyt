@@ -374,5 +374,5 @@ export function fetchNeuronLiveAudit() {
 
 /** Resumable FP Live calibration worker progress for the Neuron dashboard. */
 export function fetchNeuronCalibrationStatus() {
-  return fetchJSON("/api/fp-live/memory/calibration/status");
+  return fetchJSON(`/api/fp-live/memory/calibration/status?ts=${Date.now()}`);
 }
