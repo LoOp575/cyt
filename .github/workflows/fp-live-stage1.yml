@@ -7,6 +7,9 @@ on:
     paths:
       - "backend/**"
       - "scripts/fp_live_calibration.py"
+      - "frontend/src/**"
+      - "supabase/migrations/**"
+      - "docs/neuron-calibration-worker.md"
       - ".github/workflows/fp-live-stage1.yml"
       - "requirements.txt"
   workflow_dispatch:
