@@ -20,7 +20,7 @@ JOBS_TABLE = "fp_live_calibration_jobs"
 HORIZON_MIN = 5
 MIN_SAMPLES = 100
 MAX_WINDOWS = 100
-WINDOWS_PER_STEP = 4
+WINDOWS_PER_STEP = 20
 JOB_COOLDOWN = timedelta(hours=6)
 JOB_STALE_AFTER = timedelta(minutes=30)
 
@@ -347,7 +347,7 @@ async def worker_status(client: httpx.AsyncClient) -> dict[str, Any]:
         "ok": True, "state": job["status"], "phase": job.get("phase"),
         "job": {
             "id": job["id"], "symbol": job["symbol"],
-            "horizonMin": job["horizon_min"], "samples": job.get("samples"),
+            "horizonMin": job["horizon_min"], "phase": job.get("phase"), "samples": job.get("samples"),
             "stored5m": job.get("stored_5m"), "stored1m": job.get("stored_1m"),
             "orderbookCoverage": job.get("orderbook_coverage"),
             "baselineTrainBrier": job.get("baseline_train_brier"),
