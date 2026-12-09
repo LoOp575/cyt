@@ -1600,6 +1600,32 @@ async def fp_live_memory_cron(request: Request):
         raise HTTPException(status_code=503, detail=f"FP Live memory cycle failed: {exc}")
 
 
+@app.get("/api/fp-live/memory/calibration/status")
+async def fp_live_memory_calibration_status():
+    """Read-only progress for the resumable Neuron calibration worker."""
+    try:
+        from backend.adaptive_intelligence.worker import worker_status
+        return await worker_status(_http_client())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Neuron calibration status unavailable: {exc}")
+
+
+@app.get("/api/fp-live/memory/worker")
+async def fp_live_memory_worker(request: Request):
+    """One bounded Neuron worker step, authenticated for Supabase pg_cron."""
+    secret = os.getenv("FP_LIVE_MEMORY_CRON_SECRET") or os.getenv("CRON_SECRET")
+    supplied = request.headers.get("authorization", "")
+    if not secret or not hmac.compare_digest(supplied, f"Bearer {secret}"):
+        raise HTTPException(status_code=401, detail="Unauthorized Neuron worker request.")
+    if not fp_live_memory_store.is_configured():
+        raise HTTPException(status_code=503, detail="Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    try:
+        from backend.adaptive_intelligence.worker import run_worker_step
+        return await run_worker_step(_http_client())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Neuron worker step failed: {exc}")
+
+
 @app.get("/api/fp-live/{symbol}")
 async def fp_live_get(
     symbol: str,
