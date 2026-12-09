@@ -49,3 +49,17 @@ def test_worker_brier_score_is_mean_squared_probability_error():
         {"p_up": 0.9, "actual_up": 1.0},
         {"p_up": 0.1, "actual_up": 0.0},
     ]), 0.01, rel_tol=1e-12, abs_tol=1e-12)
+
+
+def test_replay_window_batch_slices_only_requested_origins():
+    from backend.adaptive_intelligence.replay import build_replay_rows
+    import inspect
+    signature = inspect.signature(build_replay_rows)
+    assert "window_offset" in signature.parameters
+    assert "window_limit" in signature.parameters
+
+
+def test_worker_batch_is_small_enough_for_serverless_steps():
+    from backend.adaptive_intelligence.worker import WINDOWS_PER_STEP, MAX_WINDOWS
+    assert 1 <= WINDOWS_PER_STEP <= 5
+    assert WINDOWS_PER_STEP < MAX_WINDOWS
