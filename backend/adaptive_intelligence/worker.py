@@ -159,8 +159,8 @@ async def _finish_job(client: httpx.AsyncClient, job: dict[str, Any]) -> dict[st
         now = _now()
         payload = {
             "contract_version": 1,
-            "calibration_id": f"candidate-{job['symbol']}-{job['horizon_min']}-{uuid4().hex[:12]}",
-            "version": f"neuron-{now.strftime('%Y%m%dT%H%M%SZ')}",
+            "calibration_id": f"candidate-{job['id']}",
+            "version": f"neuron-{job['id']}",
             "status": "candidate",
             "asset": job["symbol"],
             "horizon_min": int(job["horizon_min"]),
@@ -223,7 +223,7 @@ async def run_worker_step(client: httpx.AsyncClient) -> dict[str, Any]:
         )
         if latest:
             created = _parse_time(latest[0]["created_at"])
-            if _now() - created < JOB_COOLDOWN:
+            if latest[0]["status"] == "completed" and _now() - created < JOB_COOLDOWN:
                 return {"ok": True, "state": "cooldown", "lastJobStatus": latest[0]["status"]}
         return await _prepare_job(client)
 
