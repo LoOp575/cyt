@@ -45,7 +45,7 @@ def _timestamp_ms(value: str) -> int:
 
 
 async def _load_interval(client: httpx.AsyncClient, symbol: str, interval: str,
-                         max_rows: int) -> list[dict[str, Any]]:
+                         max_rows: int, before: str | None = None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for offset in range(0, max_rows, PAGE_SIZE):
         end = min(offset + PAGE_SIZE - 1, max_rows - 1)
@@ -57,6 +57,7 @@ async def _load_interval(client: httpx.AsyncClient, symbol: str, interval: str,
                 "interval": f"eq.{interval}",
                 "order": "candle_open_at.asc",
                 "limit": str(PAGE_SIZE),
+                **({"candle_open_at": f"lte.{before}"} if before else {}),
             },
             headers={**_headers(), "Range": f"{offset}-{end}"},
             timeout=25,
@@ -74,7 +75,8 @@ async def _load_interval(client: httpx.AsyncClient, symbol: str, interval: str,
 
 
 async def _load_orderbooks(client: httpx.AsyncClient, symbol: str,
-                           max_rows: int = MAX_ORDERBOOK_ROWS) -> list[dict[str, Any]]:
+                           max_rows: int = MAX_ORDERBOOK_ROWS,
+                           before: str | None = None) -> list[dict[str, Any]]:
     """Load timestamped real orderbook snapshots in chronological order."""
     rows: list[dict[str, Any]] = []
     for offset in range(0, max_rows, PAGE_SIZE):
@@ -85,6 +87,7 @@ async def _load_orderbooks(client: httpx.AsyncClient, symbol: str,
                 "select": "captured_at,snapshot,source",
                 "symbol": f"eq.{symbol.upper()}",
                 "order": "captured_at.asc", "limit": str(PAGE_SIZE),
+                **({"captured_at": f"lte.{before}"} if before else {}),
             },
             headers={**_headers(), "Range": f"{offset}-{end}"}, timeout=25,
         )
