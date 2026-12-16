@@ -17,6 +17,7 @@ import ScoreBar from "../components/ScoreBar";
 import StatTile from "../components/StatTile"
 import { useRadarAll } from "../lib/useRadarAll";
 import RadarBadge from "../components/RadarBadge";
+import QdrCompanionPanel from "../components/QdrCompanionPanel";
 
 const VERDICT_FILTERS = [
   { id: "ALL", label: "All" },
@@ -268,6 +269,8 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+
+      <QdrCompanionPanel />
 
       {/* ================= summary tiles ================= */}
       <section className="py-6 grid grid-cols-2 md:grid-cols-4 gap-3">
