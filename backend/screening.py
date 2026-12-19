@@ -46,6 +46,8 @@ SAT_K_FILE = 0.35        # saturation scale for instability raw -> 0..100
 G_MAX = 0.90             # blow-off cap: 30d organic growth above this => no long
 LONG_SDR = 55.0          # minimum signal score for a LONG candidate
 LONG_PACC = 0.60         # minimum model probability of revenue/demand acceleration
+LONG_MIN_RET = -0.10     # price return floor for LONG eligibility
+LONG_MIN_BUY = 0.50      # minimum taker-buy share for LONG eligibility
 WATCH_SDR = 38.0         # minimum signal score for WATCH
 WATCH_PACC = 0.50        # minimum probability for WATCH
 FILE_AVOID = 55.0        # instability score at/above which a name is excluded from longs
@@ -179,7 +181,8 @@ def compute_features(candles: list[dict[str, Any]]) -> dict[str, Any]:
     distortion = g_qv - g_org  # dominated by price appreciation + mix
 
     a_dr = (g_org - g_org_prev) if g_org_prev is not None else 0.0     # acceleration A^DR analog
-    d_lead = g_org - g_rev                                             # lead D^lead (identical form to slides)
+    g_rev_lead = max(g_rev, 0.0)
+    d_lead = g_org - g_rev_lead                                          # falling price cannot add lead bonus
 
     # Buy-side (cash-conversion) quality: taker buy share of volume
     c_cash = safe_div(cur["takerBuyBase"], cur["volume"], 0.5)
@@ -211,7 +214,7 @@ def compute_features(candles: list[dict[str, Any]]) -> dict[str, Any]:
     r_hat = (1.0 + g_org) * c_cash
     # GAP^DR analog used for scoring: the organic-demand lead, relative to price.
     # Positive => organic demand is running ahead of price appreciation (under-recognised).
-    gap = safe_div(d_lead, max(1.0 + g_rev, 0.05), 0.0)
+    gap = safe_div(d_lead, max(1.0 + g_rev_lead, 0.05), 0.0)
     gap_sat = sat(gap)
 
     # Signal score S^DR analog — same multiplicative logic as the slides, but
@@ -343,6 +346,8 @@ def compute_features(candles: list[dict[str, Any]]) -> dict[str, Any]:
         and p_acc >= LONG_PACC
         and 0.0 < g_org <= G_MAX
         and price > vwap_20
+        and g_rev >= LONG_MIN_RET
+        and c_cash >= LONG_MIN_BUY
         and not billing_distortion
     ):
         verdict = "LONG"
@@ -414,6 +419,8 @@ def compute_features(candles: list[dict[str, Any]]) -> dict[str, Any]:
             "lowQualityGrowth": low_quality_growth,
             "redFlagExcluded": red_flag_exclude,
             "belowVwap": price <= vwap_20,
+            "priceDowntrend": g_rev < LONG_MIN_RET,
+            "sellDominant": c_cash < LONG_MIN_BUY,
             "aboveBlowoffCap": g_org > G_MAX,
         },
         "reasons": reasons,
