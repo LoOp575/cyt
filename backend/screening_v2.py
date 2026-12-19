@@ -47,6 +47,7 @@ ALPHA_NRR, BETA_GRR, GAMMA_CHURN = 0.5, 0.8, 1.1
 SAT_K_QDR, SAT_K_SDR, SAT_K_FILE = 0.45, 0.12, 0.35
 G_MAX = 0.90
 LONG_SDR, LONG_PACC = 55.0, 0.60
+LONG_MIN_RET, LONG_MIN_BUY = -0.10, 0.50  # gerbang tren harga 30d & taker-buy share 30d
 WATCH_SDR, WATCH_PACC = 38.0, 0.50
 FILE_AVOID, PBAD_AVOID = 55.0, 0.65
 
@@ -148,8 +149,10 @@ def compute_features_v2(
     g_org = _growth(S(cur, "volume"), S(prev, "volume"))
     g_org_prev = _growth(S(prev, "volume"), S(prior, "volume")) if prior else None
     a_dr = (g_org - g_org_prev) if prior else None  # None = tidak tersedia, bukan 0
-    d_lead = g_org - g_rev
-    gap = safe_div(d_lead, max(1.0 + g_rev, 0.05), 0.0)
+    # Harga yang jatuh tidak boleh menambah skor lead/gap.
+    g_rev_lead = max(g_rev, 0.0)
+    d_lead = g_org - g_rev_lead
+    gap = safe_div(d_lead, max(1.0 + g_rev_lead, 0.05), 0.0)
     c_cash = safe_div(S(cur, "takerBuyBase"), S(cur, "volume"), 0.5)
 
     p_growth = _growth(S(cur, "trades"), S(prev, "trades"))
@@ -268,7 +271,8 @@ def compute_features_v2(
     elif red_flag:
         verdict = "AVOID"
     elif (s_dr_100 >= LONG_SDR and p_acc >= LONG_PACC
-          and 0.0 < g_org <= G_MAX and price > vwap_20):
+          and 0.0 < g_org <= G_MAX and price > vwap_20
+          and g_rev >= LONG_MIN_RET and c_cash >= LONG_MIN_BUY):
         verdict = "LONG"
         reasons.append(f"Signal {s_dr_100:.0f}/100, p(acc)={p_acc:.2f}, harga > VWAP-20 ({close_vs_vwap:+.1%}) — kriteria long terpenuhi.")
     elif s_dr_100 >= WATCH_SDR and p_acc >= WATCH_PACC:
@@ -307,6 +311,8 @@ def compute_features_v2(
                  "clusteredEvents": r_topic, "internalControl": None},
         "filters": {"billingDistortion": billing, "lowQualityGrowth": low_q,
                     "redFlagExcluded": red_flag, "belowVwap": price <= vwap_20,
+                    "priceDowntrend": g_rev < LONG_MIN_RET,
+                    "sellDominant": c_cash < LONG_MIN_BUY,
                     "aboveBlowoffCap": g_org > G_MAX, "approxFeatures": not prior},
         "reasons": reasons, "exitTriggers": exit_reasons,
         # Informasional saja — TIDAK dipakai skor/filter/verdict (lihat backend/volume_robust.py).
