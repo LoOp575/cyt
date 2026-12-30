@@ -668,10 +668,13 @@ export default function FokkerPlanckV2Page() {
           canceledAskVol: Number(snap.canceledAskVol.toFixed(4)),
           rawCancelBidForV1: Number(snap.rawCancelBidForV1.toFixed(4)),
           rawCancelAskForV1: Number(snap.rawCancelAskForV1.toFixed(4)),
-          spreadBps: Number(Math.max(0.1, snap.spreadBps || 1).toFixed(3)),
+          // Keep live snapshots inside the backend's Pydantic request bounds.
+          spreadBps: Number(Math.min(500, Math.max(0.1, Number(snap.spreadBps) || 1)).toFixed(3)),
           priceChangeBps:
-            snap.priceChangeBps != null ? Number(snap.priceChangeBps.toFixed(2)) : null,
-          tradeWindowSec: Number(Math.max(1, snap.tradeWindowSec || 15).toFixed(1)),
+            snap.priceChangeBps != null
+              ? Number(Math.min(5000, Math.max(-5000, Number(snap.priceChangeBps) || 0)).toFixed(2))
+              : null,
+          tradeWindowSec: Number(Math.min(300, Math.max(1, Number(snap.tradeWindowSec) || 15)).toFixed(1)),
           bestBid: snap.bestBid,
           bestAsk: snap.bestAsk,
           bestBidQty: snap.bestBidQty,
