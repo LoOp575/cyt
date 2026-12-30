@@ -36,6 +36,25 @@ async function fixtureFor(path) {
   }
 }
 
+function formatApiError(detail, status) {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((item) => {
+      const location = Array.isArray(item?.loc) ? item.loc.join(".") : "";
+      const message = item?.msg || item?.message || "Invalid value";
+      return location ? `${location}: ${message}` : message;
+    }).filter(Boolean);
+    if (messages.length) return messages.join("; ");
+  }
+  if (Array.isArray(detail?.errors) && detail.errors.length) {
+    return detail.errors.join(", ");
+  }
+  if (typeof detail?.message === "string" && detail.message.trim()) {
+    return detail.message;
+  }
+  return `Request failed (HTTP ${status})`;
+}
+
 async function postJSON(path, body) {
   if (FIXTURES_ON) {
     const fx = await fixtureFor(path);
@@ -53,12 +72,7 @@ async function postJSON(path, body) {
     /* fall through */
   }
   if (!res.ok) {
-    const detail = payload?.detail;
-    const message =
-      typeof detail === "string"
-        ? detail
-        : detail?.errors?.join(", ") || `Request failed (HTTP ${res.status})`;
-    throw new Error(message);
+    throw new Error(formatApiError(payload?.detail, res.status));
   }
   return payload;
 }
@@ -78,12 +92,7 @@ async function fetchJSON(path) {
     /* fall through */
   }
   if (!res.ok) {
-    const detail = payload?.detail;
-    const message =
-      typeof detail === "string"
-        ? detail
-        : detail?.errors?.join(", ") || `Request failed (HTTP ${res.status})`;
-    throw new Error(message);
+    throw new Error(formatApiError(payload?.detail, res.status));
   }
   return payload;
 }
